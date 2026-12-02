@@ -31,6 +31,8 @@
     "test:bridge": "node scripts/test-browser.mjs bridge",
     "test:local": "node scripts/test-browser.mjs local",
     "test:release": "node --test tests/release.package.mjs",
+    "desktop:build": "npm run build && cargo build --manifest-path src-tauri/Cargo.toml",
+    "test:desktop": "node scripts/test-desktop.mjs",
     "package": "npm run build && node scripts/package-release.mjs",
     "deploy:pages": "npm run build && npx --yes wrangler@4.151.1 pages deploy --branch main",
     "test:browser": "npm run build && node scripts/test-browser.mjs",
@@ -46,6 +48,7 @@
     "vue": "3.5.44"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
     "@vitejs/plugin-vue": "6.0.10",
     "playwright": "1.62.1",
     "postcss-html": "2.0.0",
