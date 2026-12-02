@@ -1,9 +1,11 @@
 // 桌面壳检查（K0）：启动 Tauri debug 构建，经 WebView2 远程调试连接，
 // 验证 App Shell 挂载、无页面错误，以及从桌面源嵌入官方 Photopea iframe 可完成握手。
 // 用法：node scripts/test-desktop.mjs [exe 路径]
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { readdirSync, readFileSync } from "node:fs";
+import { createServer as createHttpsServer } from "node:https";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 
@@ -15,6 +17,18 @@ const upstream = createServer((req, res) => {
 await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
 const upstreamUrl = `http://127.0.0.1:${upstream.address().port}`;
 const httpChunk = readdirSync("dist/assets").find((name) => name.endsWith(".js") && readFileSync(join("dist/assets", name), "utf8").includes("plugin:http|fetch"));
+
+// Self-signed HTTPS upstream for 127.0.0.1: refused by default, accepted only with the per-site exemption.
+const openssl = ["openssl", "C:\\Program Files\\Git\\usr\\bin\\openssl.exe"].find((cmd) => spawnSync(cmd, ["version"]).status === 0);
+if (!openssl) throw new Error("需要 openssl 生成自签名证书");
+const certDir = mkdtempSync(join(tmpdir(), "koma-desktop-"));
+spawnSync(openssl, ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1",
+  "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", join(certDir, "key.pem"), "-out", join(certDir, "cert.pem")]);
+if (!existsSync(join(certDir, "cert.pem"))) throw new Error("自签名证书生成失败");
+const secure = createHttpsServer({ key: readFileSync(join(certDir, "key.pem")), cert: readFileSync(join(certDir, "cert.pem")) },
+  (req, res) => res.writeHead(200, { "Content-Type": "application/json" }).end('{"tls":true}'));
+await new Promise((r) => secure.listen(0, "127.0.0.1", r));
+const secureUrl = `https://127.0.0.1:${secure.address().port}`;
 
 const exe = resolve(process.argv[2] || "src-tauri/target/debug/koma-image-desktop.exe");
 const port = 9339;
@@ -78,6 +92,15 @@ try {
   check("WebView 原生 fetch 受 CORS 限制", network.native === "blocked", network.native);
   check("Rust 出口取回无 CORS 上游并带上请求头", network.data?.ok === true && network.data.auth === "Bearer test", JSON.stringify(network.data));
   check("禁止重定向时不跟随 302", network.redirect === 302, String(network.redirect));
+
+  const tls = await page.evaluate(async ([base, chunk]) => {
+    const { fetch: rust } = await import(`/assets/${chunk}`);
+    const strict = await rust(`${base}/`).then(() => "accepted", (e) => `refused: ${String(e).slice(0, 80)}`);
+    const exempt = await rust(`${base}/`, { danger: { acceptInvalidCerts: true, acceptInvalidHostnames: false } }).then((r) => r.json(), (e) => String(e));
+    return { strict, exempt };
+  }, [secureUrl, httpChunk]);
+  check("未信任的自签名证书被拒绝", tls.strict.startsWith("refused"), tls.strict);
+  check("逐站点豁免后自签名站点可连接", tls.exempt?.tls === true, JSON.stringify(tls.exempt));
   check("无页面错误", errors.length === 0, errors.join(" | "));
 } catch (error) {
   check("执行", false, String(error?.message ?? error));
@@ -85,6 +108,8 @@ try {
   await browser?.close().catch(() => {});
   child.kill();
   upstream.close();
+  secure.close();
+  rmSync(certDir, { recursive: true, force: true });
 }
 console.log(failed ? `\n${failed} 项失败` : "\n桌面壳检查通过");
 process.exit(failed ? 1 : 0);

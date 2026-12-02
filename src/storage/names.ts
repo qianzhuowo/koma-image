@@ -28,6 +28,7 @@ export const names = Object.freeze({
   ask: "koma.ask.v1",
   askAdult: "koma.ask.adult.v1",
   credentials: "koma.credentials.v1",
+  desktopTrustedHosts: "koma.desktop.trusted-hosts.v1",
   credentialsLock: "koma-credentials-v1",
   sessionKeys: "koma.session.keys",
   sync: "koma-sync",

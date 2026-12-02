@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDesktopFetch, isDesktop } from '../src/desktop/fetch.ts';
+import { hostOf, setHostTrusted, trustedHosts } from '../src/desktop/trust.ts';
 
 const origin = 'http://tauri.localhost';
 function harness(status = 200) {
@@ -43,4 +44,26 @@ test('redirect "error" is not followed and a 3xx fails like the browser', async 
   const manual = harness(302);
   assert.equal((await manual.fetcher('https://api.example.com/x', { redirect: 'manual' })).status, 302);
   assert.equal(manual.calls[0][2].maxRedirections, 0);
+});
+test('trusted hosts are stored per host and toggled explicitly', () => {
+  const map = new Map();
+  const storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
+  assert.deepEqual([...trustedHosts(storage)], []);
+  setHostTrusted(storage, hostOf('https://Relay.example.com:8443/v1'), true);
+  setHostTrusted(storage, 'b.example.com', true);
+  assert.deepEqual([...trustedHosts(storage)], ['b.example.com', 'relay.example.com:8443']);
+  setHostTrusted(storage, 'b.example.com', false);
+  assert.deepEqual([...trustedHosts(storage)], ['relay.example.com:8443']);
+  map.set('koma.desktop.trusted-hosts.v1', '{broken');
+  assert.deepEqual([...trustedHosts(storage)], []);
+});
+
+test('invalid certificates are accepted only for trusted hosts, hostname checks stay on', async () => {
+  const calls = [];
+  const rust = async (input, init) => { calls.push(init); return new Response('ok'); };
+  const fetcher = createDesktopFetch('http://tauri.localhost', async () => new Response(), rust, (host) => host === 'relay.example.com:8443');
+  await fetcher('https://relay.example.com:8443/v1/models');
+  await fetcher('https://api.example.com/v1/models');
+  assert.deepEqual(calls[0].danger, { acceptInvalidCerts: true, acceptInvalidHostnames: false });
+  assert.equal('danger' in calls[1], false);
 });

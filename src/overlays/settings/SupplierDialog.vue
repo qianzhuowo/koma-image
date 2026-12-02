@@ -8,6 +8,8 @@ import { configuredModels } from "../../domain/models";
 import AppIcon from "../../shared/AppIcon.vue";
 import type { Routing } from "../../config/connections";
 import { normalizeBaseUrl, validateRouting } from "../../config/connections";
+import { isDesktop } from "../../desktop/fetch";
+import { hostOf, setHostTrusted, trustedHosts } from "../../desktop/trust";
 import { STANDARD_PROFILE_ID, connectionProfiles, profileFor, editableImageChannel, NOVELAI_IMAGE_URL, isOpenAIConnection, OPENAI_SHARED_PROFILE_ID, isGeminiConnection, GEMINI_CHAT_PROFILE_ID, GEMINI_SHARED_PROFILE_ID } from "../../gateway/profile";
 const props = defineProps<{ routing: Routing }>();
 const { connections, vault } = useServices();
@@ -25,6 +27,11 @@ const formTarget = ref<string | null>(null),
   formBusy = ref(false),
   formKeyVisible = ref(false),
   formRemember = ref(true);
+// Desktop only: accept this host's self-signed certificate. Stored per host, outside connections.
+const desktop = isDesktop(), formTrust = ref(false);
+function trustOf(url: string) {
+  try { return desktop && trustedHosts(localStorage).has(hostOf(url)); } catch { return false; }
+}
 const formChannel = ref(newImageChannel("openai-images"));
 const formChat = ref(false), formImages = ref(true);
 const openAI = computed(() => isOpenAIConnection(formProfile.value));
@@ -98,6 +105,7 @@ function add() {
   formChannel.value = newImageChannel("openai-images");
   syncInterfaces();
   formRemember.value = true;
+  formTrust.value = false;
   formError.value = "";
   wipeKey();
   form.value?.showModal();
@@ -113,6 +121,7 @@ function edit(id: string) {
   formChannel.value = channel ? structuredClone(channel) : newImageChannel("openai-images");
   syncInterfaces();
   formRemember.value = vault.key(c.credentialRef) ? vault.remembered(c.credentialRef) : true;
+  formTrust.value = trustOf(c.baseUrl);
   formError.value = "";
   wipeKey();
   form.value?.showModal();
@@ -173,6 +182,7 @@ async function saveForm() {
     }
     await connections.save(validated);
     stagedRef = undefined;
+    if (desktop) setHostTrusted(localStorage, hostOf(baseUrl), formTrust.value);
     if (previous && previous.credentialRef !== credentialRef && !Object.values(connections.configuration.connections).some(c => c.credentialRef === previous.credentialRef)) {
       await vault.removeKey(previous.credentialRef);
     } else if (previous && !replaceKey && formRemember.value !== vault.remembered(credentialRef)) {
@@ -254,6 +264,11 @@ defineExpose({ add, edit, close: dismiss, busy: formBusy });
             spellcheck="false"
           />
         </div>
+        <label v-if="desktop" class="check connection-trust">
+          <input v-model="formTrust" type="checkbox" :disabled="formBusy" />
+          <span aria-hidden="true" />
+          <span>信任此站点的自签名证书（仅桌面版）</span>
+        </label>
         <CustomImageChannelFields v-if="formProfile === CUSTOM_IMAGES_ID" v-model="formChannel" :base-url="formUrl" :disabled="formBusy" />
         <div class="fld">
           <label for="connectionKey">API Key</label>
@@ -342,7 +357,8 @@ defineExpose({ add, edit, close: dismiss, busy: formBusy });
   margin: 0;
   cursor: inherit;
 }
-.connection-remember {
+.connection-remember,
+.connection-trust {
   font-size: var(--fz-xs);
 }
 .supplier-interfaces {

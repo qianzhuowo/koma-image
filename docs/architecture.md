@@ -70,7 +70,7 @@ GPT／Gemini 初始预设可新增、编辑和删除，稳定的内部身份和�
 
 每组 URL／Key 成对设置；可只配置 ASK。网页只获得运行模式和临时令牌，服务端地址与 Key 不注入浏览器，不进入 `VITE_*`。只读运行时连接和令牌不持久化；图像模型来源另存 `koma.local.models.v1`，可编辑条目另存 `koma.local.model-entries.v1`。原生图像协议目前仅浏览器直连。运行与打包步骤见[发布说明](release-guide.md)。
 
-**桌面版（Tauri，未发布）** 复用同一 `dist/`。`src/app/bootstrap.ts` 仅在桌面壳内把 `src/desktop/fetch.ts` 注入应用服务的唯一网络出口 `services.fetch`（网关、ASK、TAGS 与连接测试共用）：跨源 http(s) 请求由 Rust HTTP 客户端发出、不受 CORS 限制，同源资源与 data:／blob: 仍走 WebView；`redirect: "error"` 映射为不跟随且 3xx 失败。静态版不加载 Tauri 客户端。构建 `npm run desktop:build`，检查 `npm run test:desktop`（App Shell、Photopea 握手、无 CORS 模拟上游与重定向）。
+**桌面版（Tauri，未发布）** 复用同一 `dist/`。`src/app/bootstrap.ts` 仅在桌面壳内把 `src/desktop/fetch.ts` 注入应用服务的唯一网络出口 `services.fetch`（网关、ASK、TAGS 与连接测试共用）：跨源 http(s) 请求由 Rust HTTP 客户端发出、不受 CORS 限制，同源资源与 data:／blob: 仍走 WebView；`redirect: "error"` 映射为不跟随且 3xx 失败。自签名证书按站点显式信任：供应商弹窗在桌面壳内显示「信任此站点的自签名证书」，按 `主机[:端口]` 存于 `koma.desktop.trusted-hosts.v1`，不进连接配置或备份；仅对这些主机接受无效证书，主机名校验始终开启。静态版不加载 Tauri 客户端。构建 `npm run desktop:build`，检查 `npm run test:desktop`（App Shell、Photopea 握手、无 CORS 模拟上游、重定向与自签名证书）。
 
 
 ## 调度与数据
