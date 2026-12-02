@@ -2,8 +2,19 @@
 // 验证 App Shell 挂载、无页面错误，以及从桌面源嵌入官方 Photopea iframe 可完成握手。
 // 用法：node scripts/test-desktop.mjs [exe 路径]
 import { spawn } from "node:child_process";
-import { resolve } from "node:path";
+import { createServer } from "node:http";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
+
+// Mock upstream without CORS headers: the WebView must be blocked, the Rust exit must not.
+const upstream = createServer((req, res) => {
+  if (req.url === "/redirect") return void res.writeHead(302, { Location: "/models" }).end();
+  res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, auth: req.headers.authorization ?? null }));
+});
+await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+const upstreamUrl = `http://127.0.0.1:${upstream.address().port}`;
+const httpChunk = readdirSync("dist/assets").find((name) => name.endsWith(".js") && readFileSync(join("dist/assets", name), "utf8").includes("plugin:http|fetch"));
 
 const exe = resolve(process.argv[2] || "src-tauri/target/debug/koma-image-desktop.exe");
 const port = 9339;
@@ -56,12 +67,24 @@ try {
     document.body.append(frame);
   }));
   check("Photopea iframe 握手", handshake === "done", handshake);
+
+  const network = await page.evaluate(async ([base, chunk]) => {
+    const native = await fetch(`${base}/models`).then(() => "reachable", () => "blocked");
+    const { fetch: rust } = await import(`/assets/${chunk}`);
+    const data = await rust(`${base}/models`, { headers: { Authorization: "Bearer test" } }).then((r) => r.json());
+    const redirect = (await rust(`${base}/redirect`, { maxRedirections: 0 })).status;
+    return { native, data, redirect };
+  }, [upstreamUrl, httpChunk]);
+  check("WebView 原生 fetch 受 CORS 限制", network.native === "blocked", network.native);
+  check("Rust 出口取回无 CORS 上游并带上请求头", network.data?.ok === true && network.data.auth === "Bearer test", JSON.stringify(network.data));
+  check("禁止重定向时不跟随 302", network.redirect === 302, String(network.redirect));
   check("无页面错误", errors.length === 0, errors.join(" | "));
 } catch (error) {
   check("执行", false, String(error?.message ?? error));
 } finally {
   await browser?.close().catch(() => {});
   child.kill();
+  upstream.close();
 }
 console.log(failed ? `\n${failed} 项失败` : "\n桌面壳检查通过");
 process.exit(failed ? 1 : 0);

@@ -4,9 +4,11 @@ import { createApplicationServices } from "../services/application.ts";
 import { servicesKey } from "./services.ts";
 import { names } from "../storage/names.ts";
 import { readRuntime } from "../config/runtime.ts";
+import { isDesktop, loadDesktopFetch } from "../desktop/fetch.ts";
 
 const services = createApplicationServices({
   local: readRuntime(document),
+  fetch: isDesktop() ? await loadDesktopFetch() : undefined,
   storage: localStorage,
   indexedDB,
   locks: navigator.locks,

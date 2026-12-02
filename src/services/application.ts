@@ -30,6 +30,8 @@ export function createApplicationServices(deps: {
   local?: LocalGateway;
 }) {
   const scheduler = createScheduler(deps.locks);
+  // The single network exit for every upstream request (gateway, ASK, TAGS, connection test).
+  const fetcher = deps.fetch ?? fetch.bind(globalThis);
   scheduler.pause();
   const data = createDataLease(deps.locks, scheduler);
   const connections = createConnections(deps.storage, data.write, deps.local);
@@ -43,7 +45,7 @@ export function createApplicationServices(deps: {
   const preferences = createPreferences(deps.storage, data);
   const tags = createTagSearch(
     () => normalizeCategories(preferences.get(names.tagCategories, null)),
-    deps.fetch,
+    fetcher,
   );
   const clients = new Map<string, ReturnType<typeof createGateway>>();
   const catalogs = new Map<string, import("../gateway/client.ts").GatewayCatalogCache>();
@@ -93,7 +95,7 @@ export function createApplicationServices(deps: {
       const key = connections.catalogKey(id)!;
       let cache = catalogs.get(key);
       if (!cache) catalogs.set(key, cache = {});
-      gateway = createGateway(context, deps.fetch, undefined, cache, () => {
+      gateway = createGateway(context, fetcher, undefined, cache, () => {
         if (disposed || connections.catalogKey(id) !== key) return;
         for (const listener of gatewayListeners) {
           // Presentation feedback cannot turn a completed image request into a failure.
@@ -117,6 +119,7 @@ export function createApplicationServices(deps: {
   deps.events?.addEventListener("storage", onStorage);
   return {
     scheduler,
+    fetch: fetcher,
     data,
     connections,
     vault,

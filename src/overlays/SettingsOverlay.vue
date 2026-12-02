@@ -244,7 +244,7 @@ async function test(id: string) {
   testing.value = id;
   const notice = ui.toast(`正在连接 ${connection.name}…`, "load");
   try {
-    const result = await testConnection(connections.context(id));
+    const result = await testConnection(connections.context(id), services.fetch);
     recordStatus(id, result);
     const shown = statuses.value[id] ?? result;
     ui.toast(`${connection.name} · ${shown.label ?? shown.text}`, shown.s === "wait" ? "warn" : shown.s, undefined, notice);
