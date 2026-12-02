@@ -119,6 +119,39 @@ try {
   check("桌面版 Key 不写入 WebView localStorage", vault.stored === null, String(vault.stored));
   const appData = join(process.env.APPDATA ?? "", "app.koma.image", "credentials.bin");
   if (vault.before !== null) check("凭据文件为密文", !readFileSync(appData).includes("version"));
+
+  // `<a download>` exports use the WebView default: saved into Downloads, renamed rather than overwritten.
+  // Playwright takes over downloads on connect, so the default is restored and real clicks are used.
+  const cdp = await browser.newBrowserCDPSession();
+  await cdp.send("Browser.setDownloadBehavior", { behavior: "default" });
+  const downloadName = `koma-desktop-test-${Date.now()}.txt`;
+  const downloadDir = join(process.env.USERPROFILE ?? "", "Downloads");
+  await page.evaluate((name) => {
+    let n = 0;
+    const button = document.createElement("button");
+    button.id = "koma-desktop-download-probe";
+    button.style.cssText = "position:fixed;left:16px;top:16px;width:80px;height:40px;z-index:2147483647";
+    button.onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([++n === 1 ? "first" : "second"]));
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+    };
+    document.body.append(button);
+  }, downloadName);
+  const landed = [];
+  for (const [body, file] of [["first", downloadName], ["second", downloadName.replace(".txt", " (1).txt")]]) {
+    await page.mouse.click(56, 36);
+    const expected = join(downloadDir, file);
+    for (let i = 0; i < 40 && !(existsSync(expected) && readFileSync(expected, "utf8") === body); i++) await new Promise((r) => setTimeout(r, 250));
+    landed.push(existsSync(expected) && readFileSync(expected, "utf8") === body ? expected : "");
+  }
+  await page.evaluate(() => document.getElementById("koma-desktop-download-probe")?.remove());
+  check("导出下载存入「下载」文件夹", !!landed[0], landed[0]);
+  check("同名导出不覆盖、另存为 (1)", !!landed[1] && readFileSync(landed[0], "utf8") === "first", landed[1]);
+  for (const file of landed) if (file) rmSync(file);
   check("无页面错误", errors.length === 0, errors.join(" | "));
 } catch (error) {
   check("执行", false, String(error?.message ?? error));
