@@ -285,7 +285,7 @@ defineExpose({ add, edit, close: dismiss, busy: formBusy });
         <label class="check connection-remember">
           <input v-model="formRemember" type="checkbox" :disabled="formBusy" />
           <span aria-hidden="true" />
-          <span>在此浏览器保存 Key</span>
+          <span>{{ desktop ? '保存 Key（系统钥匙串加密）' : '在此浏览器保存 Key' }}</span>
         </label>
       </div>
       <footer class="modal-foot">

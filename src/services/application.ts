@@ -25,6 +25,8 @@ export function createApplicationServices(deps: {
   locks?: Locks;
   session?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   fetch?: typeof fetch;
+  /** Remembered credentials; defaults to `storage`. The desktop shell supplies its keychain vault. */
+  credentials?: import("../desktop/credentials.ts").CredentialStore;
   events?: Pick<Window, "addEventListener" | "removeEventListener">;
   channel?: BroadcastChannel;
   local?: LocalGateway;
@@ -36,7 +38,7 @@ export function createApplicationServices(deps: {
   const data = createDataLease(deps.locks, scheduler);
   const connections = createConnections(deps.storage, data.write, deps.local);
   const vault = createVault({
-    local: deps.storage,
+    local: deps.credentials ?? deps.storage,
     session: deps.session ?? sessionStorage,
     write: data.write,
     locks: deps.locks,

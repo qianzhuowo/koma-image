@@ -7,6 +7,12 @@ import { validId } from "../config/connections.ts";
 type Table = Record<string, string>;
 type CredentialRecord = { version: 1; epoch: string; keys: Table };
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+/** Remembered credentials may live in an asynchronous store (the desktop keychain vault). */
+type CredentialStore = {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void | Promise<void>;
+  removeItem(key: string): void | Promise<void>;
+};
 type VaultEvent = "change" | "forget";
 const clean = (value: unknown): Table => Object.fromEntries(
   Object.entries(object(value)).filter(([id, key]) => validId(id) && typeof key === "string" && key.trim())
@@ -23,7 +29,7 @@ const parse = (text: string | null): CredentialRecord => {
 
 /** Credentials stay outside Vue state, configuration exports and ordinary backups. */
 export function createVault({ local, session, write, locks, channel, askMs = 200 }: {
-  local: Store;
+  local: CredentialStore;
   session: Store;
   write: Writer;
   locks?: Locks;
@@ -56,13 +62,13 @@ export function createVault({ local, session, write, locks, channel, askMs = 200
     return result;
   }
   // A failed local write restores the session snapshot; publish only after both stores succeed.
-  function persist(next: CredentialRecord, sessionKeys: Table) {
+  async function persist(next: CredentialRecord, sessionKeys: Table) {
     const beforeLocal = local.getItem(names.credentials), beforeSession = session.getItem(names.sessionKeys);
     const localText = JSON.stringify(next), sessionText = JSON.stringify({ version: 1, epoch: next.epoch, keys: sessionKeys });
     try {
       if (sessionText !== beforeSession) session.setItem(names.sessionKeys, sessionText);
       if (localText !== beforeLocal && (beforeLocal || next.epoch || Object.keys(next.keys).length))
-        local.setItem(names.credentials, localText);
+        await local.setItem(names.credentials, localText);
     } catch (error) {
       if (session.getItem(names.sessionKeys) !== beforeSession) {
         if (beforeSession === null) session.removeItem(names.sessionKeys); else session.setItem(names.sessionKeys, beforeSession);
@@ -75,11 +81,11 @@ export function createVault({ local, session, write, locks, channel, askMs = 200
   function change(id: string, value: string, remember: boolean) {
     if (!validId(id)) return Promise.reject(new Error("Key 标识无效"));
     if (!value.trim()) return Promise.resolve();
-    return mutate(() => {
+    return mutate(async () => {
       const next = { ...saved, keys: { ...saved.keys } }, nextSession = { ...temporary };
       delete next.keys[id]; delete nextSession[id];
       if (remember) next.keys[id] = value.trim(); else nextSession[id] = value.trim();
-      persist(next, nextSession);
+      await persist(next, nextSession);
       post({ type: "credentials/change", epoch: saved.epoch, id, ...(remember ? {} : { value: value.trim() }) });
       emit();
     });
@@ -91,29 +97,29 @@ export function createVault({ local, session, write, locks, channel, askMs = 200
       return;
     }
     if (message.type === "credentials/forget") {
-      await mutate(() => {
+      await mutate(async () => {
         if (message.epoch !== saved.epoch) return;
-        persist(saved, temporary);
+        await persist(saved, temporary);
         if (!Object.keys(table()).length) asking?.finish(false);
         emit("forget");
       });
       return;
     }
     if (!["credentials/change", "credentials/share"].includes(String(message.type))) return;
-    await mutate(() => {
+    await mutate(async () => {
       if (message.epoch !== saved.epoch) return;
       if (message.type === "credentials/share") {
         if (!asking || message.nonce !== asking.nonce) return;
         const shared = clean(message.keys);
         for (const id of Object.keys(saved.keys)) delete shared[id];
-        persist(saved, { ...shared, ...temporary });
+        await persist(saved, { ...shared, ...temporary });
       } else {
         if (!validId(message.id)) return;
         const nextSession = { ...temporary };
         delete nextSession[message.id];
         if (typeof message.value === "string" && message.value.trim() && !Object.hasOwn(saved.keys, message.id))
           nextSession[message.id] = message.value.trim();
-        persist(saved, nextSession);
+        await persist(saved, nextSession);
       }
       emit();
     });
@@ -129,7 +135,7 @@ export function createVault({ local, session, write, locks, channel, askMs = 200
     ids: () => Object.keys(table()),
     subscribe(fn: (event: VaultEvent) => void) { listeners.add(fn); return () => listeners.delete(fn); },
     reload() {
-      return mutate(() => { persist(saved, temporary); emit(); });
+      return mutate(async () => { await persist(saved, temporary); emit(); });
     },
     resume() {
       return (resumePromise ??= (async () => {
@@ -155,17 +161,17 @@ export function createVault({ local, session, write, locks, channel, askMs = 200
     setKey: (id: string, value: string, remember = true) => change(id, value, remember),
     saveSession: (id: string, value: string) => change(id, value, false),
     removeKey(id: string) {
-      return mutate(() => {
+      return mutate(async () => {
         const next = { ...saved, keys: { ...saved.keys } }, nextSession = { ...temporary };
         delete next.keys[id]; delete nextSession[id];
-        persist(next, nextSession);
+        await persist(next, nextSession);
         post({ type: "credentials/change", epoch: saved.epoch, id });
         emit();
       });
     },
     async forget() {
-      const clear = () => mutate(() => {
-        persist({ version: 1, epoch: crypto.randomUUID(), keys: {} }, {});
+      const clear = () => mutate(async () => {
+        await persist({ version: 1, epoch: crypto.randomUUID(), keys: {} }, {});
         asking?.finish(false);
         post({ type: "credentials/forget", epoch: saved.epoch });
         emit("forget");

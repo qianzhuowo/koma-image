@@ -5,10 +5,16 @@ import { servicesKey } from "./services.ts";
 import { names } from "../storage/names.ts";
 import { readRuntime } from "../config/runtime.ts";
 import { isDesktop, loadDesktopFetch } from "../desktop/fetch.ts";
+import { loadKeychainStore } from "../desktop/credentials.ts";
 
+const desktop = isDesktop();
+const keychain = desktop ? await loadKeychainStore() : undefined;
+if (keychain?.discarded)
+  console.warn("系统钥匙串无法解密已保存的 Key，原文件已另存，请重新填写 Key");
 const services = createApplicationServices({
   local: readRuntime(document),
-  fetch: isDesktop() ? await loadDesktopFetch() : undefined,
+  fetch: desktop ? await loadDesktopFetch() : undefined,
+  credentials: keychain?.store,
   storage: localStorage,
   indexedDB,
   locks: navigator.locks,

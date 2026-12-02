@@ -101,6 +101,24 @@ try {
   }, [secureUrl, httpChunk]);
   check("未信任的自签名证书被拒绝", tls.strict.startsWith("refused"), tls.strict);
   check("逐站点豁免后自签名站点可连接", tls.exempt?.tls === true, JSON.stringify(tls.exempt));
+
+  // Keychain vault round trip; the existing record is restored afterwards.
+  const vault = await page.evaluate(async () => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    const before = await invoke("vault_read");
+    const probe = JSON.stringify({ version: 1, epoch: "desktop-test", keys: { "key-desktop-test": "probe-secret-value" } });
+    try {
+      await invoke("vault_write", { text: probe });
+      const after = await invoke("vault_read");
+      return { before: before.text, roundTrip: after.text === probe, stored: localStorage.getItem("koma.credentials.v1") };
+    } finally {
+      if (before.text === null) await invoke("vault_clear"); else await invoke("vault_write", { text: before.text });
+    }
+  });
+  check("系统钥匙串凭据往返", vault.roundTrip);
+  check("桌面版 Key 不写入 WebView localStorage", vault.stored === null, String(vault.stored));
+  const appData = join(process.env.APPDATA ?? "", "app.koma.image", "credentials.bin");
+  if (vault.before !== null) check("凭据文件为密文", !readFileSync(appData).includes("version"));
   check("无页面错误", errors.length === 0, errors.join(" | "));
 } catch (error) {
   check("执行", false, String(error?.message ?? error));
