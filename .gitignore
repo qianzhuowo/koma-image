@@ -21,3 +21,10 @@ playwright-report/
 Thumbs.db
 blob-report/
 .playwright/
+# 本地构建的桌面版与安装包（发布由 GitHub Actions 构建）
+*.exe
+*.msi
+*.tar.gz
+*.zip
+.cache/
+tmp/

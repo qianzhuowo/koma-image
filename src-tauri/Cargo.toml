@@ -1,6 +1,6 @@
 [package]
 name = "koma-image-desktop"
-version = "0.9.1"
+version = "0.0.1"
 description = "Koma Image desktop shell"
 license-file = "../LICENSE"
 edition = "2021"
