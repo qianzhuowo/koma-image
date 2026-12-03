@@ -128,14 +128,15 @@ test('difference, cutout and expressions files; the registry merges slots and re
   assert.throws(() => mergeExpressions(JSON.stringify({ expressions: [] }), 'guard', {}), /expressions/);
 });
 
-test('project writes are limited to assets/ and a character expressions/ directory', () => {
-  for (const ok of ['assets/sprites/guard/b/x.png', 'characters/guard/expressions/喜悦.png', 'characters/guard/expressions/sprites.json'])
+test('project writes are limited to assets/, character expressions/, imported character files and lore book directories', () => {
+  for (const ok of ['assets/sprites/guard/b/x.png', 'characters/guard/expressions/喜悦.png', 'characters/guard/expressions/sprites.json',
+    'characters/guard/char.json', 'characters/guard/brief.md', 'characters/guard/profile.md', 'characters/guard/portrait.png', 'characters/guard/tags.txt', 'characters/guard/bio.txt', 'lore/守卫-世界书/001-城门.md', 'lore/守卫-世界书/index.md'])
     assert.doesNotThrow(() => writableProjectPath(ok), ok);
-  assert.doesNotThrow(() => writableProjectPath('cast/people/guard/expressions/a.png', 'cast/people'));
-  for (const bad of ['assets', 'characters/guard/char.json', 'characters/guard/expressions/sub/a.png', 'characters/expressions/a.png',
+  assert.doesNotThrow(() => writableProjectPath('cast/people/guard/expressions/a.png', { characters: 'cast/people' }));
+  for (const bad of ['assets', 'characters/guard/notes.json', 'characters/guard/refs/a.png', 'characters/guard/refs/a.md', 'characters/guard/extra.png', 'characters/char.json', 'lore/a.md', 'lore/book/sub/a.md', 'lore/book/a.json', 'characters/guard/expressions/sub/a.png', 'characters/expressions/a.png',
     'refs/x.png', 'state.live.json', 'characters/guard/expressions/.hidden.png', 'characters/../x/expressions/a.png'])
     assert.throws(() => writableProjectPath(bad), undefined, bad);
-  assert.throws(() => writableProjectPath('characters/guard/expressions/a.png', 'cast'));
+  assert.throws(() => writableProjectPath('characters/guard/expressions/a.png', { characters: 'cast' }));
 });
 
 test('igs mood names follow ST-GaL groups: a label or one of its words; others keep their own name', () => {

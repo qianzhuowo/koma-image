@@ -23,7 +23,7 @@ import { BASE_MOOD, buildSpritePrompt, builtinMood, dnaProblem, variantSeed } fr
 import type { MoodSpec, SpriteDna } from './dna.ts';
 import { baseFiles, cutoutFiles, expressionFiles, mergeExpressions, spriteDirectory, variantFiles } from './batch.ts';
 import type { ExpressionEntry, SpriteRecipe } from './batch.ts';
-import { variantMode } from './variant-mode.ts';
+import { STRENGTH, variantMode } from './variant-mode.ts';
 import type { VariantMode } from './variant-mode.ts';
 import { cutoutBlob, cutoutProblem, DEFAULT_CUTOUT } from './cutout.ts';
 import type { CutoutOptions } from './cutout.ts';
@@ -55,7 +55,6 @@ export interface SpriteVariant extends Shot {
 }
 export type SpriteShot = SpriteResult | SpriteVariant;
 export interface VariantOptions { strength: number; defry: number }
-export const STRENGTH = Object.freeze({ min: 0.1, max: 0.9, default: 0.5 });
 export interface SpritesState {
   busy: boolean; writing: boolean; label: string; error: string; writeError: string;
   result: SpriteResult | null; variants: SpriteVariant[];
@@ -315,7 +314,7 @@ export function createSprites(deps: { services: ApplicationServices; drawing: Dr
       const old = previous.get(mood.name);
       return markRaw({ kind: 'variant', id: crypto.randomUUID(), mood: structuredClone(mood), seed: base.seed, attempt: old ? old.attempt + 1 : 0, params: {}, createdAt: Date.now(),
         written: null, writeError: '', cutout: null, cutoutError: '', slot: null, transparent: true,
-        picture: null, status: 'queued', error: '', mode, strength: options.strength, defry: options.defry });
+        picture: null, status: 'queued', error: '', mode, strength: mood.strength ?? options.strength, defry: mood.defry ?? options.defry });
     });
     // A new run of a mood replaces its previous picture; other moods stay for review.
     for (const mood of moods) { const old = previous.get(mood.name); if (old) release(old); }

@@ -7,14 +7,19 @@ import type { MoodSpec } from './dna.ts';
 import { directorEmotions, directorLevels } from '../domain/director-tools.ts';
 import type { DirectorEmotion } from '../domain/director-tools.ts';
 import { CUTOUT_TOLERANCE } from './cutout.ts';
-import { STRENGTH } from './service.ts';
+import { STRENGTH } from './variant-mode.ts';
+import SpritePlan from './SpritePlan.vue';
+import type { ProjectCharacter, ProjectTags } from '../bridge/project/model.ts';
 import type { SpriteShot } from './service.ts';
 
-const props = defineProps<{ batch: string }>();
+const props = defineProps<{ batch: string; character: ProjectCharacter | null; tags: ProjectTags | null; outfitId: string }>();
 const bridge = useBridge(), sprites = useSprites(), state = sprites.state;
 const builtin = Object.keys(MOOD_TAGS);
 const chosen = shallowRef<ReadonlySet<string>>(new Set(DEFAULT_MOODS));
-const custom = shallowRef<readonly MoodSpec[]>([]);
+/** Custom moods belong to the selected character; a plan confirmation adds to the same list. */
+const customBy = shallowRef<ReadonlyMap<string, readonly MoodSpec[]>>(new Map());
+const custom = computed(() => customBy.value.get(props.character?.id ?? '') ?? []);
+const setCustom = (list: readonly MoodSpec[]) => { customBy.value = new Map(customBy.value).set(props.character?.id ?? '', list); };
 const draftName = shallowRef(''), draftTags = shallowRef(''), draftEmotion = shallowRef<DirectorEmotion>('neutral');
 const strength = shallowRef(STRENGTH.default), defry = shallowRef(0);
 
@@ -33,10 +38,14 @@ function toggle(name: string, on: boolean) {
 function addCustom() {
   if (!draftName.value.trim() || draftIssue.value) return;
   const mood: MoodSpec = { name: draftName.value.trim(), tags: draftTags.value.trim(), emotion: draftEmotion.value };
-  custom.value = [...custom.value, mood]; toggle(mood.name, true);
+  setCustom([...custom.value, mood]); toggle(mood.name, true);
   draftName.value = ''; draftTags.value = ''; draftEmotion.value = 'neutral';
 }
-function removeCustom(name: string) { custom.value = custom.value.filter(m => m.name !== name); toggle(name, false); }
+function removeCustom(name: string) { setCustom(custom.value.filter(m => m.name !== name)); toggle(name, false); }
+function acceptPlan(moods: MoodSpec[]) {
+  setCustom([...custom.value.filter(m => !moods.some(n => n.name === m.name)), ...moods]);
+  const next = new Set(chosen.value); for (const m of moods) next.add(m.name); chosen.value = next;
+}
 const statusText = (s: SpriteShot) => s.kind === 'base' ? '底图' : { queued: '排队中', running: '生成中', done: '', failed: '失败', skipped: '未提交' }[s.status];
 const shown = (s: SpriteShot) => s.transparent && s.cutout ? s.cutout.picture : s.picture;
 const needsWrite = (s: SpriteShot) => !!s.picture && (s.kind === 'variant' && !s.written || !!s.written && !!s.cutout && !s.cutout.written);
@@ -63,6 +72,7 @@ const cutCurrent = (s: SpriteShot) => !!s.cutout && s.cutout.options.tolerance =
       <button class="btn btn-sm" type="button" :disabled="!draftName.trim() || !!draftIssue" @click="addCustom">添加表情</button>
       <p v-if="draftIssue" class="hint warn">{{ draftIssue }}</p>
     </div>
+    <SpritePlan :character="props.character" :tags="props.tags" :outfit-id="props.outfitId" :mode="state.variant?.mode ?? null" :taken="names" @confirm="acceptPlan" />
     <div class="review-options">
       <label v-if="mode === 'img2img'" class="review-range">图生图强度 <input v-model.number="strength" type="range" :min="STRENGTH.min" :max="STRENGTH.max" step="0.05" aria-label="图生图强度" /><b>{{ strength.toFixed(2) }}</b></label>
       <label v-if="mode === 'emotion'" class="review-range">表情强度

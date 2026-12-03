@@ -15,12 +15,19 @@ export function refKind(path: string): 'text' | 'image' {
   if (image.test(path)) return 'image';
   throw new Error('不支持此资料类型');
 }
-/** Workspaces may write only under assets/ or directly inside <characters>/<char_id>/expressions/. */
-export function writableProjectPath(path: string, characters = 'characters') {
-  const parts = refPath(path), root = refPath(characters);
+/** Character files the import and the character form write directly inside `<characters>/<char_id>/`:
+ * char.json, the card portrait, and the brief／profile／TAG texts (.md／.txt) char.json points to. */
+const CHARACTER_FILE = /^(?:char\.json|portrait\.png|[^/]+\.(?:md|txt))$/i;
+/** Workspaces may write only under assets/, directly inside <characters>/<char_id>/expressions/, the character
+ * files above, and Markdown directly inside one <lore>/<book>/ directory. */
+export function writableProjectPath(path: string, paths: { characters?: string; lore?: string } = {}) {
+  const parts = refPath(path), root = refPath(paths.characters ?? 'characters'), lore = refPath(paths.lore ?? 'lore');
+  const under = (base: string[]) => base.every((p, i) => parts[i] === p);
   if (parts[0] === 'assets' && parts.length > 1) return parts;
-  if (parts.length === root.length + 3 && root.every((p, i) => parts[i] === p) && parts[root.length + 1] === 'expressions') return parts;
-  throw new Error('只能写入企划 assets/ 或角色 expressions/ 目录');
+  if (under(root) && parts.length === root.length + 3 && parts[root.length + 1] === 'expressions') return parts;
+  if (under(root) && parts.length === root.length + 2 && CHARACTER_FILE.test(parts.at(-1)!)) return parts;
+  if (under(lore) && parts.length === lore.length + 2 && /\.md$/i.test(parts.at(-1)!)) return parts;
+  throw new Error('只能写入企划 assets/、角色 expressions/、角色资料文件或世界书目录');
 }
 export const missing = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
 export const permissionError = (e: unknown) => e instanceof DOMException && ['NotAllowedError', 'SecurityError', 'AbortError'].includes(e.name);

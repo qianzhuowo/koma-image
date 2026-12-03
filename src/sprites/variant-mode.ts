@@ -2,6 +2,8 @@ import type { CatalogModel } from '../domain/catalog.ts';
 
 /** K4b 差分模式：表情工具 > 图生图 > 同种子换词。只按连接目录声明的能力判断。 */
 export type VariantMode = 'emotion' | 'img2img' | 'seed';
+/** 图生图强度的合法范围。 */
+export const STRENGTH = Object.freeze({ min: 0.1, max: 0.9, default: 0.5 });
 export const variantModeInfo: Readonly<Record<VariantMode, { name: string; detail: string }>> = Object.freeze({
   emotion: { name: '表情工具', detail: '当前连接支持 augment-image，在底图上直接改表情，脸和服装最一致。' },
   img2img: { name: '图生图', detail: '当前连接不支持表情工具，将用底图图生图、只换表情词（强度默认 0.5）。' },

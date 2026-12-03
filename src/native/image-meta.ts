@@ -104,8 +104,8 @@ export async function stripPngMetadata(blob: Blob): Promise<Blob> {
   return new Blob(kept, { type: "image/png" });
 }
 
-/** Collect every textual chunk in a PNG, keyed by keyword. */
-async function readPngText(bytes: Uint8Array<ArrayBuffer>): Promise<Map<string, string>> {
+/** Collect every textual chunk in a PNG, keyed by keyword. Also reads SillyTavern character card chunks (`chara`, `ccv3`). */
+export async function readPngText(bytes: Uint8Array<ArrayBuffer>): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let at = 8;

@@ -10,6 +10,9 @@ import ProjectCharacter from './ProjectCharacter.vue';
 import ProjectFile from './ProjectFile.vue';
 import ProjectFileTree from './ProjectFileTree.vue';
 import ProjectResults from './ProjectResults.vue';
+import ProjectImport from './ProjectImport.vue';
+import ProjectCharacterForm from './ProjectCharacterForm.vue';
+import type { CharacterFormTarget } from './use-character-form.ts';
 import GalleryLayoutSwitch from '../../shared/gallery/GalleryLayoutSwitch.vue';
 import type { GalleryLayout } from '../../shared/gallery/layout.ts';
 import { projectResults } from './results.ts';
@@ -18,6 +21,10 @@ const brandIcon=`${import.meta.env.BASE_URL}assets/favicon-image.svg`;
 type Tab='characters'|'lore'|'references'|'results';
 const tab=shallowRef<Tab>('characters'),selection=shallowRef<Record<Tab,string>>({characters:'',lore:'',references:'',results:''}),detail=shallowRef(false),filter=shallowRef(''),search=shallowRef(''),file=shallowRef(''),refreshing=shallowRef(false),dialog=shallowRef<HTMLDialogElement>();
 const collapsedFolders=shallowRef<ReadonlySet<string>>(new Set());
+const editing=shallowRef<CharacterFormTarget|null>(null),characterForm=shallowRef<InstanceType<typeof ProjectCharacterForm>>();
+/** Unsaved form edits ask before anything replaces the form. */
+async function leaveForm(){return !editing.value||!characterForm.value||await characterForm.value.askLeave();}
+async function switchTab(next:Tab){if(next!==tab.value&&await leaveForm())tab.value=next;}
 const resultGallery=shallowRef<InstanceType<typeof ProjectResults>>();
 const detailBack=shallowRef<HTMLButtonElement>();
 const resultLayout=shallowRef<GalleryLayout>('rows');
@@ -35,12 +42,15 @@ const groups=computed(()=>tab.value==='results'?['assets','slates','refs']:tab.v
 const selected=computed(()=>rows.value.find(r=>r.path===selection.value[tab.value])??rows.value[0]);
 const character=computed(()=>project.value?.characters.find(c=>c.path===selected.value?.path));
 const result=computed(()=>results.value.find(r=>r.path===selected.value?.path));
-watch(tab,()=>{filter.value='';search.value='';detail.value=false;file.value='';});
+watch(tab,()=>{filter.value='';search.value='';detail.value=false;file.value='';editing.value=null;});
 watch(()=>selected.value?.path,()=>{file.value='';});
-watch(()=>bridge.projectEpoch.value,()=>{selection.value={characters:'',lore:'',references:'',results:''};collapsedFolders.value=new Set();detail.value=false;file.value='';});
-async function choose(path:string){selection.value={...selection.value,[tab.value]:path};detail.value=true;file.value='';if(tab.value==='results'){await nextTick();detailBack.value?.focus({preventScroll:true});}}
+watch(()=>bridge.projectEpoch.value,()=>{selection.value={characters:'',lore:'',references:'',results:''};collapsedFolders.value=new Set();detail.value=false;file.value='';editing.value=null;});
+async function choose(path:string){if(tab.value==='characters'&&editing.value&&!await leaveForm())return;selection.value={...selection.value,[tab.value]:path};detail.value=true;file.value='';editing.value=null;if(tab.value==='results'){await nextTick();detailBack.value?.focus({preventScroll:true});}}
+function selectImported(path:string){selection.value={...selection.value,[tab.value]:path};detail.value=true;file.value='';}
+async function editCharacter(target:CharacterFormTarget){if(!await leaveForm())return;tab.value='characters';editing.value=target;detail.value=true;}
+function savedCharacter(dir:string){editing.value=null;selection.value={...selection.value,characters:dir};detail.value=true;}
 async function back(){detail.value=false;await nextTick();if(tab.value==='results')resultGallery.value?.focusItem(selected.value?.path);}
-function close(){dialog.value?.close();bridge.closeProject();}
+async function close(){if(!await leaveForm())return;dialog.value?.close();bridge.closeProject();}
 async function refresh(){refreshing.value=true;try{await bridge.refreshProject();}finally{refreshing.value=false;}}
 async function task(){const r=result.value;if(!r?.mapping)return;if(r.mapping.status==='synced'&&slates.get(r.mapping.id)){if(await ask.openSlate(r.mapping.id)){close();ask.show();}}else{await bridge.resolveSlate(r.mapping.id,'review');if(!bridge.error.value){close();ask.show();}}}
 onMounted(async()=>{await nextTick();dialog.value?.showModal();});
@@ -52,7 +62,7 @@ onBeforeUnmount(()=>{dialog.value?.close();if(originalFocus instanceof HTMLEleme
       <aside class="project-nav">
         <div class="nav-brand"><img :src="brandIcon" alt=""/><span class="brand-title">Koma</span></div>
         <div class="project-summary" :title="project?.description"><h2 tabindex="-1" autofocus>{{ project?.title || bridge.directory.value || '企划集' }}</h2></div>
-        <nav aria-label="企划栏目"><button v-for="t in tabs" :key="t.id" type="button" :class="{active:tab===t.id}" :aria-pressed="tab===t.id" :aria-label="t.label" :title="t.label" @click="tab=t.id"><AppIcon :name="t.icon"/><span>{{ t.label }}</span><small>{{ t.count }}</small></button></nav>
+        <nav aria-label="企划栏目"><button v-for="t in tabs" :key="t.id" type="button" :class="{active:tab===t.id}" :aria-pressed="tab===t.id" :aria-label="t.label" :title="t.label" @click="switchTab(t.id)"><AppIcon :name="t.icon"/><span>{{ t.label }}</span><small>{{ t.count }}</small></button></nav>
         <div v-if="bridge.refs.value.limited || project?.issues.length" class="project-issues"><span v-if="bridge.refs.value.limited">资料较多，当前索引未包含全部文件。</span><details v-if="project?.issues.length"><summary>{{ project.issues.length }} 项资料需检查</summary><p v-for="issue in project.issues" :key="issue">{{ issue }}</p></details></div>
         <footer class="nav-footer"><span class="directory-name" :title="bridge.directory.value || ''">{{ bridge.directory.value }}</span><button class="ibtn" type="button" aria-label="刷新企划" title="刷新企划" :disabled="refreshing || bridge.busy.value" @click="refresh"><AppIcon name="i-retry"/></button>
           <PopoverMenu :id="id+'-manage'" label="企划目录选项" side="right"><template #trigger="{open,toggle}"><button class="ibtn" type="button" aria-label="企划目录选项" :aria-expanded="open" aria-haspopup="menu" @click="toggle"><AppIcon name="i-more"/></button></template><template #default="{close:dismiss}"><button class="menu-item" role="menuitem" :disabled="bridge.busy.value" @click="dismiss(); bridge.mount()"><AppIcon name="i-swap"/><span class="menu-label">切换企划目录</span></button><button class="menu-item" role="menuitem" @click="dismiss(); close(); ask.openSettings()"><AppIcon name="i-settings"/><span class="menu-label">协同设置</span></button><button class="menu-item danger" role="menuitem" :disabled="!bridge.canUnmount.value" @click="dismiss(); bridge.unmount()"><AppIcon name="i-close"/><span class="menu-label">卸载目录</span></button></template></PopoverMenu>
@@ -68,7 +78,8 @@ onBeforeUnmount(()=>{dialog.value?.close();if(originalFocus instanceof HTMLEleme
           <div v-if="bridge.phase.value === 'readonly'" class="project-readonly">
             <span>{{ bridge.temporaryReader.value ? '本次只读浏览 · 目录身份待确认' : '只读浏览' }}</span><button type="button" class="btn btn-quiet btn-sm" :disabled="bridge.busy.value" @click="bridge.resume()">启用读写同步</button>
           </div>
-          <header class="collection-head"><div class="collection-heading"><h1>{{ tabs.find(t=>t.id===tab)?.label }}</h1><span>{{ rows.length }} {{ tab==='characters' ? '位' : '项' }}</span></div><select v-if="tab==='results'" v-model="filter" class="result-filter" aria-label="筛选资料"><option value="">全部</option><option value="assets">作品</option><option value="slates">任务</option><option value="refs">沉淀资料</option></select><GalleryLayoutSwitch v-if="tab==='results'" v-model="resultLayout" label="成果排列"/><label class="project-search"><AppIcon name="i-search"/><input v-model="search" aria-label="查找企划资料" placeholder="查找…" type="search"/></label></header>
+          <header class="collection-head"><div class="collection-heading"><h1>{{ tabs.find(t=>t.id===tab)?.label }}</h1><span>{{ rows.length }} {{ tab==='characters' ? '位' : '项' }}</span></div><button v-if="tab==='characters'" class="btn btn-quiet btn-sm" type="button" :disabled="!!bridge.projectWriteIssue.value" :title="bridge.projectWriteIssue.value || undefined" @click="editCharacter({mode:'new'})"><AppIcon name="i-plus"/>新建角色</button><select v-if="tab==='results'" v-model="filter" class="result-filter" aria-label="筛选资料"><option value="">全部</option><option value="assets">作品</option><option value="slates">任务</option><option value="refs">沉淀资料</option></select><GalleryLayoutSwitch v-if="tab==='results'" v-model="resultLayout" label="成果排列"/><label class="project-search"><AppIcon name="i-search"/><input v-model="search" aria-label="查找企划资料" placeholder="查找…" type="search"/></label></header>
+          <ProjectImport v-if="tab==='characters' || tab==='lore'" :key="tab" :kind="tab==='characters' ? 'character' : 'lore'" @imported="selectImported" @edit="path=>editCharacter({mode:'edit',path})"/>
           <select v-if="groups.length && tab!=='results'" v-model="filter" class="collection-filter" aria-label="筛选资料"><option value="">全部</option><option v-for="g in groups" :key="g" :value="g">{{ g }}</option></select>
           <template v-if="fileTree"><ProjectFileTree v-if="rows.length" v-model:collapsed="collapsedFolders" :files="rows" :selected="selected?.path" :search="search" @select="choose"/><p v-else class="project-empty">{{ search || filter ? '没有匹配资料' : '暂无资料' }}</p></template>
           <template v-else-if="tab==='results'"><ProjectResults v-if="rows.length" ref="resultGallery" :files="rows" :selected="selection.results" :layout="resultLayout" @select="choose"/><p v-else class="project-empty">{{ search || filter ? '没有匹配资料' : '暂无成果' }}</p></template>
@@ -77,8 +88,9 @@ onBeforeUnmount(()=>{dialog.value?.close();if(originalFocus instanceof HTMLEleme
             <p v-if="!rows.length" class="project-empty">{{ search || filter ? '没有匹配资料' : '暂无资料' }}</p>
           </nav>
         </section>
-        <main v-if="selected && (tab!=='results' || detail)" class="project-detail" :class="{'character-detail':tab==='characters','document-detail':tab!=='characters' && (!selected.image || !!file),'image-detail':tab!=='characters' && selected.image && !file}">
-          <ProjectCharacter v-if="tab==='characters' && character" :character="character" @back="detail=false"/>
+        <main v-if="(tab==='characters' && editing) || selected && (tab!=='results' || detail)" class="project-detail" :class="{'character-detail':tab==='characters','document-detail':tab!=='characters' && (!selected.image || !!file),'image-detail':tab!=='characters' && selected.image && !file}">
+          <ProjectCharacterForm v-if="tab==='characters' && editing" ref="characterForm" :key="JSON.stringify(editing)" :target="editing" @saved="savedCharacter" @cancel="editing=null"/>
+          <ProjectCharacter v-else-if="tab==='characters' && character" :character="character" @back="detail=false" @edit="editCharacter({mode:'edit',path:character.path})"/>
           <template v-else><div class="detail-navigation"><button ref="detailBack" class="btn btn-link btn-sm detail-back" type="button" @click="back"><AppIcon name="i-back"/>{{ tab==='results'?'返回成果':'返回列表' }}</button>
             <div v-if="tab==='results' && result && (result.missing || result.mapping || result.files.length>1)" class="result-controls"><span v-if="result.missing" class="result-warning">目录文件缺失</span><button v-if="result.mapping && !result.missing" class="btn btn-quiet btn-sm" :disabled="!ask.canManage.value || bridge.busy.value" @click="task">{{ result.mapping.status==='synced' && slates.get(result.mapping.id) ? '打开任务' : '审阅任务' }}</button><select v-if="result.files.length>1" v-model="file" aria-label="成果文件"><option value="">原图</option><option v-for="f in result.files.slice(1)" :key="f.path" :value="f.path">{{ f.path.endsWith('.txt')?'打标文本':'回执 / 配方' }}</option></select></div></div>
             <ProjectFile v-if="tab!=='results'||!result?.missing" :key="file || selected.path" :path="file || selected.path" :title="selected.title" :description="tab==='references'?project?.references.find(r=>r.path===selected?.path)?.description:undefined"/>

@@ -55,7 +55,8 @@ export const MOOD_EMOTION: Readonly<Record<string, DirectorEmotion>> = Object.fr
   兴奋: 'excited', 担忧: 'worried', 坚定: 'determined', 调皮: 'playful', 默认: 'neutral',
 });
 /** 一个差分表情：名称即文件名与 expressions/ 槽位，tags 为英文表情词。 */
-export interface MoodSpec { name: string; tags: string; emotion: DirectorEmotion }
+/** strength／defry 只在对应模式下覆盖本次统一的图生图强度／表情强度（来自表情方案）。 */
+export interface MoodSpec { name: string; tags: string; emotion: DirectorEmotion; strength?: number; defry?: number }
 export const builtinMood = (name: string): MoodSpec => ({ name, tags: MOOD_TAGS[name] ?? '', emotion: MOOD_EMOTION[name] ?? 'neutral' });
 /** 自定义表情名会成为文件名：单级、非隐藏、不含非法字符，也不能与登记文件同名。 */
 export function moodNameProblem(name: string, taken: readonly string[] = []) {

@@ -13,7 +13,7 @@ import { useProjectActions } from './use-project-actions.ts';
 import ProjectMedia from './ProjectMedia.vue';
 import ProjectFile from './ProjectFile.vue';
 const props=defineProps<{character:ProjectCharacter}>(), bridge=useBridge(), {drawing,view}=useDrawing(), ui=useUi(), actions=useProjectActions(), id=useId();
-defineEmits<{back:[]}>();
+defineEmits<{back:[];edit:[]}>();
 const outfitChoices=new Map<string,string>();
 const profile=shallowRef<InstanceType<typeof ProjectFile>>();
 const tab=shallowRef('tags'),tags=shallowRef<ProjectTags|null>(null),outfit=shallowRef(''),error=shallowRef(''),busy=shallowRef(false);
@@ -46,7 +46,7 @@ function quote(){const c=props.character;actions.quote([c.tags.path,c.profile,c.
     <div class="character-scroll">
       <ProjectMedia :character="character"/>
       <div class="character-info">
-        <header class="character-head"><div><h3>{{ character.name }}</h3><p v-if="character.aliases.length" class="character-aliases">{{ character.aliases.slice(0,2).join(' · ') }}</p></div><button class="btn btn-primary character-ask" type="button" aria-label="引用角色资料给 ASK" @click="quote"><AppIcon name="i-ask"/>ASK</button></header>
+        <header class="character-head"><div><h3>{{ character.name }}</h3><p v-if="character.aliases.length" class="character-aliases">{{ character.aliases.slice(0,2).join(' · ') }}</p></div><button class="btn btn-quiet character-edit" type="button" :disabled="!!bridge.projectWriteIssue.value" :title="bridge.projectWriteIssue.value || undefined" @click="$emit('edit')">编辑资料</button><button class="btn btn-primary character-ask" type="button" aria-label="引用角色资料给 ASK" @click="quote"><AppIcon name="i-ask"/>ASK</button></header>
         <p v-if="character.brief" class="character-summary" :title="character.brief">{{ character.brief.split(/[。；]/)[0] }}。</p>
       </div>
       <section class="character-reading" aria-label="配方与人设">

@@ -171,7 +171,7 @@ function reroll() {
         <p v-if="result?.writeError" class="hint warn" role="alert">{{ result.writeError }}</p>
       </section>
     </section>
-    <SpriteReview class="sprites-review" :batch="batch" />
+    <SpriteReview class="sprites-review" :batch="batch" :character="character" :tags="tags" :outfit-id="outfitId" />
     <SpriteExport class="sprites-review" :character="character" />
   </main>
 </template>

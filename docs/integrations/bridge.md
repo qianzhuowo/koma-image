@@ -53,7 +53,7 @@ SKILL 只维护任务选路、原稿拆解与角色五要素、画板改词原�
 │   ├── portrait.png                 立绘，也识别 webp / jpg / jpeg
 │   ├── refs/ 或 extra/              角色专属参考图，两者可并存
 │   └── expressions/                 立绘定稿与 sprites.json，由立绘工作区写入，约定见 workspaces/sprites.md
-├── lore/                            设定文本
+├── lore/                            设定文本；导入的世界书各占一个子目录（见下文「导入角色卡与世界书」）
 ├── references/                      公共参考图与可选 references.json
 ├── refs/                            原共享资料与 save_ref 保存结果
 ├── slates/                          任务文件
@@ -112,6 +112,113 @@ SKILL 只维护任务选路、原稿拆解与角色五要素、画板改词原�
 结构化 `tags.outfits` 以单选项展示，默认第一套，也可选择「仅共同 TAG」；每个角色在当前面板内保留所选服装，资料刷新保留仍有效的选择。复制和填入始终使用共同 TAG 加当前一套服装，不合并多套；普通 `tags.txt` 不推断服装分组。
 
 引用 ASK 只预填资料路径，图片附件只加入待发内容；均不自动提问。CHAT 复用上传、EDIT 复用导入、IMAGE 复用参考图服务，不新建资产库，不自动生成。手动附件仍支持原生选择器、粘贴和拖入。
+
+## 导入角色卡与世界书
+
+**入口**：企划集「角色」栏目顶部的「导入角色卡」、「设定」栏目顶部的「导入世界书」。需要已挂载企划且有读写权限；只读浏览、临时读取或目录不可写时按钮禁用，旁边写明原因。解析在 `bridge/project/st-card.ts`，生成文件在 `bridge/project/st-import.ts`（纯函数），流程在 `use-project-import.ts`。写盘只走 Bridge `writeProjectFiles`，和立绘写入同一个入口，同一套预检与失败回滚；写完刷新企划索引，面板选中新角色或世界书目录页，企划集、ASK `refs_index`、立绘工作区角色列表和 `read_ref` 读到的是同一份索引。导入不调用任何模型。人物卡一般没有画图 TAG，完成提示会说明 TAG 需另行补充，并直接给出「编辑资料」入口（见下文「新建与编辑角色」），也可以请 ASK 起草。
+
+**能识别的格式**：PNG 卡读 tEXt／iTXt 里的 `ccv3`（V3）和 `chara`（V2 或 V1），两个都有时用 `ccv3`。PNG 文本块读取复用 `native/image-meta.ts` 的 `readPngText`，值按 base64 JSON 解码。JSON 卡分三种：V1 字段在顶层；V2 是 `spec: chara_card_v2`，V3 是 `spec: chara_card_v3`，字段都在 `data` 里。V2／V3 导出时顶层的 V1 镜像字段一律忽略。世界书 JSON 的 `entries` 可以是对象，也可以是数组；ST 字段名（`key`、`keysecondary`、`comment`、`disable`、`order`）和卡内 `character_book` 字段名（`keys`、`secondary_keys`、`name`、`enabled: false`、`insertion_order`）都能读。拿错入口时直接提示：用「导入角色卡」打开世界书，或用「导入世界书」打开角色卡，都会报错并指向正确入口。
+
+**大小与安全**：PNG 卡最大 20 MiB，JSON 卡最大 5 MiB，世界书 JSON 最大 10 MiB，单本世界书最多 500 条，超出直接拒绝，不截断导入。文本必须是 UTF-8，坏 JSON 和坏 base64 都会明确报错。所有文本按原文写进 Markdown 或 JSON：不执行脚本、不按 HTML 渲染，企划集照常以纯文本显示。`{{char}}`、`{{user}}` 等宏原样保留。
+
+**目录名**（char_id、世界书目录、条目文件名都用同一条规则）：先做 NFC 规范化，把 `\ / : * ? " < > |` 和控制字符替换成 `-`，连续空白合并成一个空格，去掉开头的 `.`、空白和 `-`，去掉结尾的 `.` 和空白。中文保留；目录名最多 48 个字符，条目标题最多 40 个字符。Windows 保留名（CON、NUL、COM1 等）末尾补 `-`；清洗后为空时，目录用 `character`／`世界书`，条目用 `条目`。同名卡总是得到同一个 char_id。写入白名单（`writableProjectPath`）为导入和角色表单放开两类路径：`<characters>/<id>/` 下一层的 `char.json`、`portrait.png` 和 `.md`／`.txt` 文本（简介、档案、TAG 文件），以及 `<lore>/<目录>/` 下一层的 `.md`。
+
+| 卡字段 | 写到 |
+| --- | --- |
+| `name` | `char.json` 的 `name`；char_id 由它生成 |
+| `nickname`（V3，与 name 不同时） | `char.json` 的 `aliases`；没有时为 `[]` |
+| `creator_notes`（V1 为 `creatorcomment`），没有则用 `description` | `brief.md`，同时 `char.json` 写 `brief_file: "brief.md"`；两者都空时不写 |
+| 卡面 PNG 原始字节 | `portrait.png`，`char.json` 写 `portrait`；JSON 卡不写 |
+| `description`、`personality`、`scenario`、`first_mes`、`alternate_greetings`、`group_only_greetings`、`mes_example`、`creator_notes`、`extensions.depth_prompt.prompt`、`system_prompt`、`post_history_instructions`、`tags`、`creator`、`character_version` | `profile.md`，`char.json` 写 `profile: "profile.md"`。依次分节：描述／性格／场景／开场白／备用开场白／群聊开场白／示例对话／作者备注／角色备注（深度提示）／系统提示／历史后指令（post_history）／标签。空节不写，标题下注明来源规格、创建者和版本 |
+| `character_book` | `<lore>/<char_id>-世界书/`，格式同独立世界书；`profile.md` 里注明目录和条数 |
+| 导入信息 | `char.json` 的 `source: { kind: "st-card", spec, imported_at }` |
+
+简介规则：取所选文本的第一段（按空行切分），空白合并，最多 160 字，超出时第 160 字换成 `…`。这和企划索引里 brief 的上限一致。备用开场白先写总条数，只收前 3 条全文，其余提示查看原卡；群聊开场白只写条数。导入不写 `tags`，也不推断 TAG。
+
+**世界书**：独立世界书的名称取 JSON 的 `name`，没有就用文件名（去掉 `.json`）。每个条目写成 `<lore>/<目录>/<三位序号>-<条目标题>.md`，标题依次取 `comment`、`name`、第一个关键词。文件开头是标题，然后列出关键词、次关键词、是否禁用、顺序，常驻条目另标「常驻：是」；`---` 下面是 `content` 原文。同目录另写 `index.md`，写明来源、条数，并逐行列出文件名、标题、关键词和是否已禁用。
+
+**重名**：char_id 已被现有角色目录占用，或卡内世界书目录已存在时，独立世界书目录同理，导入前会弹出三选一。重名只按目录名判断：目录名不同、但 `char.json` 里 `name` 相同的现有角色不算重名。
+
+- 「覆盖」：替换导入会生成的同名文件，目录里的其他文件保留。`char.json` 按旧内容合并：导入字段覆盖，`tags`、`refs` 等非导入字段保留，并去掉会遮住 `brief.md` 的内联 `brief`。旧 `char.json` 坏了就整份重写。
+- 「另存为新角色／新世界书」：使用第一个空闲的 `<名称>-2`、`-3`……；角色另存时，内嵌世界书目录跟着用新 id。
+- 「取消」：不写任何文件。
+
+没有冲突时，新文件不带替换权限，写盘时若发现目标已存在仍会拒绝，不会覆盖。
+
+**验证边界**：单测（`tests/project-import.test.mjs`）只用脚本生成的合成 PNG／JSON，覆盖 chara、ccv3 及两者并存、V1／V2／V3、内嵌世界书、对象和数组两种 entries、坏数据与超限文件、目录名清洗、重名后缀，以及覆盖时的合并。浏览器用例（`tests/project-import.browser.mjs`）在 OPFS 模拟目录里导入合成 PNG 卡和世界书，检查企划集、`refs_index`、立绘角色列表、`read_ref` 使用的快照读取、重名三选一，以及只读时按钮禁用。真实 ST／TT 导出卡、带 zTXt 或其他非常规写法的卡、V3 资产（`assets`）和多语言字段都还没有核对；V3 `assets` 目前不导入。
+
+## 新建与编辑角色
+
+**入口**：「角色」栏目标题旁的「新建角色」，角色详情头部的「编辑资料」，以及导入角色卡完成提示里的「编辑资料」。三处共用 `ProjectCharacterForm.vue`，在角色检视栏原位打开，手机上占详情页。只读挂载或目录不可写时按钮禁用，悬停提示与表单内都显示 `projectWriteIssue` 的原因。字段与文件的对应在 `bridge/project/character-form.ts`（纯函数），读取、保存与冲突处理在 `use-character-form.ts`。写盘只走 `writeProjectFiles`；保存后刷新索引，企划集、ASK `refs_index`、立绘工作区角色列表和 DNA 立即使用新资料。DNA 未手改时直接跟随新 TAG，手改过则按[立绘手改保护](../workspaces/sprites.md#2-角色与-dna)询问。
+
+**字段**：
+
+- 名称：必填。
+- 别名：用「、」、逗号或换行分隔，去重后写成 `aliases` 数组。
+- 简介：去掉首尾空白后最多 160 字，与索引上限一致。
+- 完整档案：Markdown 原文。
+- TAG：共同 TAG、共同负面 TAG，以及多套服装（名称、服装 TAG、服装负面 TAG）。服装可以增删和上下移动，名称必填且不能重复。
+
+TAG 的结构就是上文 `char.json` 示例里的 `tags: { prompt, negative, outfits: [{ id, label, prompt, negative }] }`，读取时用的是扫描和 `loadProjectTags` 共用的 `parseProjectTags`。已有服装保留原 `id`，改名不改 `id`；新服装的 `id` 取自名称，重复时加 `-2`。`tags` 对象和服装里表单不认识的键原样保留。
+
+**写到哪里**：每个字段都写回扫描实际读取的位置，不会同时写两处。优先级与上文「企划目录与元数据」一致：内嵌优先，其次显式路径，再其次约定文件。
+
+| 字段 | 位置 |
+| --- | --- |
+| 名称、别名 | 总是 `char.json` 的 `name`、`aliases` |
+| 简介 | 有内联 `brief` 就写内联；否则写 `brief_file` 指向的文件，或已有的 `brief.md`／`brief.txt`；都没有时新建 `brief.md`，并在 `char.json` 写 `brief_file` |
+| 完整档案 | `profile` 指向的文件，或已有的 `profile.md`／`profile.txt`；都没有时新建 `profile.md`，并写 `profile` |
+| TAG | `char.json` 有 `tags` 就写内嵌；原值是字符串、且没有负面和服装时，仍写成字符串。没有内嵌但有 `tags_file` 或 `tags.txt` 时写回该文件。什么都没有时写内嵌。TAG 全部清空时删掉 `tags` 键，因为空对象不是合法 TAG |
+
+TAG 文件按约定是纯文本，整份当作共同 TAG，所以 TAG 在文件里时，表单只提供共同 TAG。点「改存到 char.json」后才能填负面和服装：保存时写内嵌 `tags` 并去掉 `tags_file`，原文件保留在磁盘上但不再被读取（内嵌优先）。
+
+以下情况对应字段只读并写明原因，表单不改写：
+
+- 显式路径不在角色目录下一层，或不是 `.md`／`.txt`；
+- `brief`／`profile` 的值类型不对；
+- `tags` 格式有误。
+
+`char.json` 不是有效的 JSON 对象时不能编辑。保存时只改表单管的键，`source`、`portrait`、`refs` 等其他键都保留；内容没变的文件不写。
+
+**新建**：
+
+- char_id 用 `characterId` 从名称生成，规则同导入。
+- 同名目录已存在时不覆盖，提示「改名」（回到名称框）或「另存为 `<名称>-2`」（用 `nextFree`）。
+- 新文件不带替换权限，写盘时目标已存在也会拒绝。
+- 简介写 `brief.md`，档案写 `profile.md`，没填的不写；TAG 写内嵌。
+
+**编辑与外部修改**：
+
+- 打开表单时，记下 `char.json` 及简介、档案、TAG 文件当时的内容，不存在的记为空。
+- 保存时每个要写的文件都是 `writeProjectFiles` 的读改写项。先读出全部当前内容再写入，只要任一文件和打开时不同，包括之后外部新建的，就整批不写，并提示「已被外部修改」。
+- 「重新载入」丢弃表单改动，重读磁盘。
+- 「覆盖」写入表单内容；`char.json` 仍合并到此刻的磁盘版本，外部新加的键不丢。
+- 内容按全文比较：文件被外部改过又改回原样，不算冲突。
+
+**未保存的改动**：表单有改动时，切换栏目、选别的角色、打开另一份表单、点「取消」／返回或关闭企划集，都先在表单底部问「放弃改动／继续编辑」，默认焦点在「继续编辑」；没有改动时直接离开。目录切换或卸载时表单随之关闭，不再询问。
+
+**验证边界**：
+
+- 单测（`tests/character-form.test.mjs`）覆盖：
+  - 表单与 `char.json`／TAG 的往返：服装、负面、别名、排序，并用 `parseProjectTags` 回读；
+  - 合并时保留未知字段；
+  - TAG 位置的判定、`tags.txt` 写回与改存；
+  - 内联简介；
+  - 外部修改、外部新建与覆盖；
+  - 新建不覆盖与校验规则；
+  - 坏文件锁定。
+- 浏览器用例在 `tests/project-import.browser.mjs` 里，与导入共用 OPFS 模拟目录，覆盖：
+  - 新建角色后立绘工作区可选，并带出 TAG、服装和负面；
+  - 同名时「改名」／「另存」；
+  - 编辑导入的卡补 TAG 和服装后，DNA 外观更新；
+  - 外部修改时的「重新载入」／「覆盖」；
+  - 未保存改动的离开确认；
+  - 只读时禁用。
+- 320／390／768px 宽度下临时检查过，表单无横向溢出。
+- 还没有做的：
+  - 不提供删除角色；
+  - 不改立绘和参考图；
+  - 只清空内嵌 TAG、而 `char.json` 里仍留着指向不存在文件的 `tags_file` 时，扫描会报「文件缺失」。表单不会主动生成这种状态，只出现在手工写过的 `char.json` 上。
 
 ## 导出的状态
 

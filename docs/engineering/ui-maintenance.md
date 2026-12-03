@@ -132,7 +132,7 @@ NAI 提示词内底栏归 `NaiPromptOptions.vue`，档位菜单归 `NaiSelect.vu
 
 外部协同目录标签归 `src/bridge/DirectoryChip.vue`，锚定菜单的定位和焦点清理归 `shared/ui/PopoverMenu.vue`；ASK 内通过 `AskMenu.vue` 注册关闭层，HOME 直接使用通用菜单，材质取共享菜单；手动 JSON 兜底归 `BridgeSettings.vue`，在已有设置 ASK 页面内复用共享设置行。无资料选择或独立导出弹窗。
 
-企划集界面归 `src/bridge/project/` 的 scoped 样式：`ProjectPanel.vue` 管居中弹窗、右上关闭、导航、卡片总览与响应布局；以命名容器 `project-window` 的宽度驱动列数与详情适配。`ProjectCharacter.vue` 管角色检视、服装选择与原文阅读框，`ProjectMedia.vue` 管立绘／参考图缩略条及大图弹窗，`ProjectImage.vue` 管图片适配、图内棋盘底、同图衬底与参考图边缘渐隐，加载后提供实际尺寸及比例。`ProjectFile.vue` 管资料原文并将图片交给 `ProjectImageFile.vue`，后者共用参考／成果的图片舞台、底部信息和按需说明，不再固定图片高度。图片使用懒加载和独立资源清理；不复制静态预览样例数据，不在全局 CSS 增补企划专用覆盖。操作继续复用 `ProjectActions.vue`、`PopoverMenu.vue` 和现有服务，底部 EDIT／下载快捷按钮与更多菜单使用同一操作状态。
+企划集界面归 `src/bridge/project/` 的 scoped 样式：`ProjectPanel.vue` 管居中弹窗、右上关闭、导航、卡片总览与响应布局；以命名容器 `project-window` 的宽度驱动列数与详情适配。`ProjectCharacter.vue` 管角色检视、服装选择与原文阅读框，`ProjectCharacterForm.vue` 管新建／编辑角色表单（服装列表、冲突确认与窄屏内边距），`ProjectImport.vue` 管导入入口、重名确认与结果提示，`ProjectMedia.vue` 管立绘／参考图缩略条及大图弹窗，`ProjectImage.vue` 管图片适配、图内棋盘底、同图衬底与参考图边缘渐隐，加载后提供实际尺寸及比例。`ProjectFile.vue` 管资料原文并将图片交给 `ProjectImageFile.vue`，后者共用参考／成果的图片舞台、底部信息和按需说明，不再固定图片高度。图片使用懒加载和独立资源清理；不复制静态预览样例数据，不在全局 CSS 增补企划专用覆盖。操作继续复用 `ProjectActions.vue`、`PopoverMenu.vue` 和现有服务，底部 EDIT／下载快捷按钮与更多菜单使用同一操作状态。
 
 任务与配方审阅归 `DraftSlate.vue`，文件紧凑行与可读详情归 `DraftFiles.vue`；共用 DraftCard 的图标槽、缩进和颜色变量。完成记录复用 `AskToolGroup.vue`，外部来源以同行小字显示，详细来源按需展开；不添加全局补丁或独立草稿卡。
 

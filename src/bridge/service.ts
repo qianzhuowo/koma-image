@@ -361,7 +361,7 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
     /** Why project files cannot be written now; empty only with an active read-write session. */
     projectWriteIssue: computed(() => phase.value === "active" ? ""
       : !directory.value ? "未挂载企划目录，结果只保留在本页，不写盘。"
-      : phase.value === "readonly" ? "企划目录只有只读权限，启用读写后才能写入批次目录。"
+      : phase.value === "readonly" ? "企划目录只有只读权限，启用读写同步后才能写入。"
       : phase.value === "occupied" ? "另一个标签页正在同步此企划，本页不写入。"
       : phase.value === "permission" ? "尚未获得企划目录权限，不写盘。"
       : `企划目录不可用：${error.value || "请重新挂载"}`),
@@ -373,7 +373,7 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
       if (!session || phase.value !== "active" || session.id !== projectId) return Promise.reject(new Error("企划目录已切换或没有读写权限，未写入"));
       if (busy.value) return Promise.reject(new Error("企划目录正在切换，请稍后写入"));
       if (services.data.phase !== "ready") return Promise.reject(new Error("数据维护期间暂不能写入企划目录"));
-      try { for (const file of files) writableProjectPath(file.path, project.value?.paths.characters); }
+      try { for (const file of files) writableProjectPath(file.path, project.value?.paths); }
       catch (e) { return Promise.reject(e); }
       busy.value = true;
       const job = services.data.write(async () => {

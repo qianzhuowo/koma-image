@@ -1686,6 +1686,40 @@ export function createAsk(deps: {
       drainNaming();
     }
   }
+  /**
+   * One tool-free text request for another workspace on the current ASK connection／model, the same
+   * route naming falls back to. It joins no conversation, generation lock or naming lane and is never retried.
+   */
+  async function textOnce(job: { label: string; conversation: string; promptVersion: string; system: string; text: string; maxTokens: number }, signal: AbortSignal) {
+    if (disposed) throw new Error("ASK 已关闭");
+    const config = settings.value, choice = connection.value;
+    if (ready.value !== "ok" || !choice) throw new Error("请先在设置 → ASK 配置文本连接与模型");
+    const model = config.model, provider = createProvider(connections.context(choice.id), deps.fetch),
+      codec = codecFor({ adult: adult.value, enabled: codecActive.value, words: config.words, replacements: config.replacements, wordEncoding: config.wordEncoding });
+    const request: AskRequest = { model, tools: [], system: [job.system, ""], messages: [{ role: "user", content: [{ type: "text", text: job.text }] }],
+      maxTokens: job.maxTokens, parameters: modelParameters(config, choice.id, model) };
+    let call = 0, received = false, text = "";
+    try {
+      for await (const event of provider.stream(request, { signal, codec, observe(event) {
+        if (event.type === "request") call = callLog.start({ conversation: job.conversation, turn: 0, step: 1, question: job.label,
+          connection: choice.id, protocol: provider.protocol, model, promptVersion: job.promptVersion }, event.body);
+        else if (call) callLog.finish(call, event);
+      } })) {
+        if (event.type === "text") text += event.text;
+        else if (event.type === "call") throw new Error("返回了工具调用，请重试");
+        else {
+          if (event.usage) { addUsage(event.usage); usage.value = { ...total }; }
+          if (event.stop !== "end") throw new Error("回复未完整生成，请重试");
+        }
+      }
+      received = true;
+      signal.throwIfAborted();
+      return { text, connection: choice.name, model };
+    } catch (error) {
+      if (call && !received) callLog.fail(call, signal.aborted, message(error));
+      throw error;
+    }
+  }
   /** Stays on (or returns to) the one empty conversation; "limit" at 20. */
   function newConversation(): boolean | "limit" {
     if (!manageable()) return false;
@@ -2002,6 +2036,7 @@ export function createAsk(deps: {
     clearDebug() { if (!controller && !namingController) callLog.clear(); },
     naming: naming as Readonly<ShallowRef<NamingTarget | null>>,
     generateName,
+    textOnce,
     renameConversation,
     toggleFavorite,
     favoritesReady,
