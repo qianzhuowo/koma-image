@@ -387,7 +387,8 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
         }
         const written: typeof plan = [];
         try {
-          for (const file of plan) { await session.driver.write(file.path, file.value, session.signal); written.push(file); }
+          // A file counts as touched before its write: a failed write may already have created or truncated it.
+          for (const file of plan) { written.push(file); await session.driver.write(file.path, file.value, session.signal); }
         } catch (e) {
           // Undo only this call: remove what it created, put back what it replaced.
           const cleanup = new AbortController().signal;

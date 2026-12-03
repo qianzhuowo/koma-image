@@ -1,7 +1,8 @@
 import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from './helpers/vite.mjs';
-import { createArchive } from '../src/storage/backup-archive.ts';
+import { readFile } from 'node:fs/promises';
+import { createArchive, readArchive } from '../src/storage/backup-archive.ts';
 import { chromium } from 'playwright';
 
 let server, browser, origin;
@@ -103,6 +104,11 @@ async function setup({ readwrite = 'granted', tools = ['img2img'], failAt = 0, o
   await page.waitForFunction(() => drawing.snapshot().models.length > 0);
   await page.evaluate(async data => { await projectFile('project.json', JSON.stringify({ title: '立绘企划' })); await projectFile('characters/guard/char.json', JSON.stringify(data)); }, character);
   return { page, context, errors, generations, control };
+}
+/** Read a downloaded igs pack back with the same STORE reader as backups. */
+async function packOf(download) {
+  const archive = await readArchive(new Blob([await readFile(await download.path())]));
+  return { pack: JSON.parse(await (await archive.read('pack.json')).text()), archive };
 }
 async function mount(page) {
   await page.getByRole('button', { name: '挂载企划目录', exact: true }).click();
@@ -266,6 +272,29 @@ test('立绘差分（图生图）：逐张提交、单张重画、透明版，�
   await page.getByRole('button', { name: '写入表情（3）' }).click();
   await page.getByText('表情「喜悦」选了多张图').waitFor();
   assert.equal(generations.length, 4);
+
+  // Export: expressions/sprites.json is the only source; opaque and unmapped slots are listed first.
+  const igs = page.getByRole('region', { name: '导出 igs 图包' });
+  await igs.getByRole('button', { name: '导出图包（3 个表情）' }).waitFor();
+  await igs.getByText('这些表情不是透明版：喜悦').waitFor();
+  await igs.getByText('不在 ST-GaL 情绪组里、保留原名：困倦').waitFor();
+  await igs.getByLabel('默认表情').selectOption('平和');
+  await igs.getByText('默认表情尚未保存').waitFor();
+  await igs.getByRole('button', { name: '保存为默认表情' }).click();
+  await igs.getByText('已把「平和」设为默认表情').waitFor();
+  const saved = await page.evaluate(async () => JSON.parse(await (await projectFile('characters/guard/expressions/sprites.json')).text()));
+  assert.deepEqual([saved.default, Object.keys(saved.expressions)], ['平和', ['平和', '喜悦', '困倦']]);
+  await igs.getByRole('cell', { name: '平和兼作默认' }).waitFor();
+  await igs.getByLabel('角色卡名').fill('守卫卡');
+  const [download] = await Promise.all([page.waitForEvent('download'), igs.getByRole('button', { name: '导出图包（3 个表情）' }).click()]);
+  assert.equal(download.suggestedFilename(), '守卫卡-igs.zip');
+  await igs.getByText('已导出 守卫卡-igs.zip：3 个表情').waitFor();
+  const { pack, archive } = await packOf(download);
+  assert.deepEqual([pack.format, pack.characterName], ['igs-character-card', '守卫卡']);
+  assert.deepEqual(pack.library.characters, { 守卫: { 平和: 'igs-gen:koma-1', 喜悦: 'igs-gen:koma-2', 困倦: 'igs-gen:koma-3', 默认: 'igs-gen:koma-1' } });
+  const exported = new Uint8Array(await (await archive.read('images/1-koma-2-dataUrl.png')).arrayBuffer());
+  const onDisk = await page.evaluate(async () => [...new Uint8Array(await (await projectFile('characters/guard/expressions/喜悦.png')).arrayBuffer())]);
+  assert.deepEqual([...exported], onDisk, 'the pack carries the expressions/ file bytes');
   assert.deepEqual(errors, []);
 });
 
@@ -308,6 +337,20 @@ test('立绘差分（种子模式）：同种子只换表情词；取消后剩�
   await page.getByRole('radiogroup', { name: '服装' }).getByText('便服').click();
   assert.equal(await appearance.inputValue(), '1girl, silver hair, red eyes, hoodie');
   assert.equal(await ask.count(), 0);
+
+  // A project write that fails midway removes what it created and restores what it replaced.
+  const rollback = await page.evaluate(async () => {
+    await projectFile('characters/guard/expressions/old.png', 'old');
+    const original = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (...args) { return this.name === 'boom.png' ? Promise.reject(new Error('synthetic disk failure')) : original.apply(this, args); };
+    let error = '';
+    try {
+      await bridge.writeProjectFiles(bridge.projectId(), [{ path: 'characters/guard/expressions/old.png', value: new Blob(['new']), replace: true },
+        { path: 'assets/sprites/guard/x/new.png', value: new Blob(['n']) }, { path: 'assets/sprites/guard/x/boom.png', value: new Blob(['b']) }]);
+    } catch (e) { error = e.message; } finally { FileSystemFileHandle.prototype.createWritable = original; }
+    return { error, old: await (await projectFile('characters/guard/expressions/old.png')).text(), left: await listDir('assets/sprites/guard/x') };
+  });
+  assert.deepEqual(rollback, { error: 'synthetic disk failure', old: 'old', left: [] });
   assert.deepEqual(errors, []);
 });
 
@@ -334,6 +377,12 @@ test('立绘：只读或未挂载时提示原因、不写盘；失败不自动�
   t.after(() => context.close());
   await page.getByText('未挂载企划目录。').waitFor();
   await page.getByRole('region', { name: '差分模式' }).getByText('种子模式').waitFor();
+  await page.evaluate(async () => {
+    const c = new OffscreenCanvas(4, 4), g = c.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(0, 0, 4, 4);
+    await projectFile('characters/guard/expressions/开心.png', await c.convertToBlob({ type: 'image/png' }));
+    await projectFile('characters/guard/expressions/sprites.json', JSON.stringify({ schema: 'koma.sprite.expressions.v1', character: 'guard',
+      expressions: { 开心: { file: '开心.png', transparent: true }, 丢失: { file: '丢失.png', transparent: true } } }));
+  });
   await mount(page);
   assert.equal(await page.evaluate(() => bridge.phase.value), 'readonly');
   await page.getByLabel('角色').selectOption('guard');
@@ -356,5 +405,16 @@ test('立绘：只读或未挂载时提示原因、不写盘；失败不自动�
   assert.equal(generations.length, 2);
   await page.getByRole('img', { name: '守卫 底图' }).waitFor();
   assert.deepEqual(await page.evaluate(() => listSprites()), []);
+  // Exporting needs only read access; a missing image is reported and left out; the default cannot be saved.
+  const igs = page.getByRole('region', { name: '导出 igs 图包' });
+  await igs.getByText('「丢失」的 丢失.png 无法读取').waitFor();
+  await igs.getByRole('cell', { name: '喜悦', exact: true }).waitFor();
+  await igs.getByLabel('默认表情').selectOption('开心');
+  await igs.getByText('企划目录只有只读权限').waitFor();
+  assert.equal(await igs.getByRole('button', { name: '保存为默认表情' }).isDisabled(), true);
+  const [download] = await Promise.all([page.waitForEvent('download'), igs.getByRole('button', { name: '导出图包（1 个表情）' }).click()]);
+  assert.equal(download.suggestedFilename(), '守卫-igs.zip');
+  const { pack } = await packOf(download);
+  assert.deepEqual(pack.library, { characters: { 守卫: { 喜悦: 'igs-gen:koma-1' } }, characterAliases: {}, characterOutfits: {}, scenes: {} });
   assert.deepEqual(errors, []);
 });

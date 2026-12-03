@@ -9,6 +9,7 @@ import WorkspaceSwitch from '../shared/WorkspaceSwitch.vue';
 import ThemeToggle from '../shared/ThemeToggle.vue';
 import DirectoryChip from '../bridge/DirectoryChip.vue';
 import SpriteReview from './SpriteReview.vue';
+import SpriteExport from './SpriteExport.vue';
 import { loadProjectTags } from '../bridge/project/model.ts';
 import type { ProjectTags } from '../bridge/project/model.ts';
 import { BASE_MOOD, COMPOSITION, DEFAULT_NEGATIVE, dnaFromTags, dnaProblem, randomSpriteSeed, variantSeed } from './dna.ts';
@@ -171,6 +172,7 @@ function reroll() {
       </section>
     </section>
     <SpriteReview class="sprites-review" :batch="batch" />
+    <SpriteExport class="sprites-review" :character="character" />
   </main>
 </template>
 

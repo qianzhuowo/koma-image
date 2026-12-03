@@ -1,6 +1,6 @@
 # 立绘工作区（SPRITES）
 
-更新：2026-12-03。本文维护立绘工作区的现行行为，包括底图、差分、去背景与审阅写入 `expressions/`。K5（igs 导出）仍按[立绘计划](sprite-plan.md)执行；发布与真实待验边界见[当前状态](../status.md)。
+更新：2026-12-03。本文维护立绘工作区的现行行为：底图、差分、去背景、审阅写入 `expressions/`，以及导出 ST-GaL 可读的 igs 图包。发布与真实待验边界见[当前状态](../status.md)。
 
 ## 1. 入口与所有权
 
@@ -79,13 +79,36 @@
 }
 ```
 
+  - 顶层可选 `default`：某个已登记表情的名字，供 igs 导出兼作「默认」槽位（§8），在导出区保存；写入表情时保留它。
   - 企划此前没有 `expressions/` 约定，这是新定的最小约定。`source`／`recipe` 指向批次草稿，未能写入批次时为 `null`。表情图与角色 TAG 无绑定：TAG 只决定 DNA，`expressions/` 不回写 TAG，企划集扫描也不把它当作角色参考图。
 - **同名不覆盖**：写入前检查槽位文件；已存在时列出这些表情，用户选「替换已有」「只写新表情」或「取消」。只有「替换已有」覆盖原文件。
 - `sprites.json` 由 Koma 维护，每次写入时在同一写入任务里读出、只更新本次槽位后写回，保留其他槽位和未知字段；文件不是合法 JSON、不是对象、schema 不符或 `expressions` 不是对象时拒绝写入，不清空它。
 - 写盘与批次同走 Bridge `writeProjectFiles`：路径只允许 `assets/` 下与 `<paths.characters>/<char_id>/expressions/<文件>`（单级）；同一次写入中途失败时，删除本次新建的文件，并把被替换的文件恢复为原内容。写入条件与 §4 相同；企划切换后旧结果拒绝写入。
 
-## 8. 验证边界
+## 8. 导出 igs 图包
 
-- 单元：`tests/sprites.test.mjs` 覆盖 DNA 拼词与服装组合、只换表情词、种子偏移、批次命名与路径约束、三种差分模式判断、内置表情到官方表情的映射、自定义表情名约束、合成图抠图（边缘连通、被包住的白色保留、羽化、阈值）、差分／透明版／表情文件命名、`sprites.json` 合并与损坏拒写、可写路径范围。
-- 浏览器：`tests/sprites.browser.mjs` 用 Chromium OPFS 合成企划、合成图与模拟网关（标准网关与 NovelAI 官方），覆盖选角色／服装 → 画底图 → 写入批次 → 重画 → 自动去背景；图生图差分（强度、源图、只换表情词、配方）、单张重画、采用与指定槽位、写入 `expressions/` 与 `sprites.json`、同名时「只写新表情／取消／替换已有」、槽位冲突；种子模式、取消后其余不提交、单独补生成；表情工具 `emotion` 请求；DNA 手改保护；只读时提示原因且不写盘、失败不重试。不执行真实收费生成。
-- 桌面版目录授权弹窗仍需人工确认；真实供应商的差分画质、本地抠图在非纯白背景上的效果，以及官方 NovelAI 表情工具待真实账户核验。
+- 页面底部「导出 igs 图包」读取所选角色的 `expressions/sprites.json` 与其中登记的 PNG，不扫描批次目录。只需读权限；读取经企划索引，`expressions/` 文件变化后自动重读。登记项的 `file` 须为同目录 PNG 文件名；读不到或不是 PNG 的项列出原因并跳过，`sprites.json` 损坏或 schema 不符时不导出。
+- 格式以 ST-GaL 的读取代码为准（`src/assets/card-pack.ts`、`zip.ts`、`match.ts`、`mood-groups.ts`）：STORE ZIP（`createArchive`，UTF-8 文件名），根目录 `pack.json` 加 `images/<序号>-koma-<n>-dataUrl.png`。
+
+```json
+{ "format": "igs-character-card", "version": 1, "characterName": "守卫卡",
+  "library": { "characters": { "守卫": { "平和": "igs-gen:koma-1", "喜悦": "igs-gen:koma-2", "默认": "igs-gen:koma-1" } },
+    "characterAliases": { "守卫": ["夜巡者"] }, "characterOutfits": {}, "scenes": {} },
+  "images": { "koma-1": { "id": "koma-1", "files": { "dataUrl": { "name": "images/0-koma-1-dataUrl.png", "mime": "image/png" } } } },
+  "moodGroups": [], "timeGroups": [], "weatherGroups": [], "spriteLayouts": {}, "worldview": "" }
+```
+
+- **角色卡名与角色名**：`characterName` 须与 SillyTavern 角色卡名一致，ST-GaL 按它关联图包、同名导入整体替换；`library.characters` 的键是剧本里的立绘角色名。两者默认取企划角色名，可在导出前修改；角色别名写入 `characterAliases`。图片 id 用 `koma-<n>`，不占用 ST-GaL 立绘工坊的 `studio-` 前缀。
+- **表情名映射**：与 ST-GaL `resolveGroup` 一致，表情名等于某情绪组名或属于该组的词时写成组名（如「开心」→「喜悦」）；映射不上的保留原名，并在导出摘要列出。组名只给一个表情：优先与组名同名的表情，否则给登记顺序中的第一个；其余保留原名，摘要说明。ST-GaL 找图先精确匹配再按组，保留原名的表情仍能被同名表情词选中。预设组表 `IGS_MOOD_GROUPS` 复制自 ST-GaL `mood-groups.ts`，须与之同步。
+- **不写 moodGroups**：ST-GaL 会合并已导入图包的情绪组，只有全都为空时才用预设组；写入自定义组会让预设组失效，因此导出为空数组。
+- **默认表情**：`sprites.json` 的 `default` 指向的表情在包里额外登记为「默认」槽位（共用同一张图）。ST-GaL 找不到表情、组与同向回退都落空时先用「默认」，再用「平和」，最后任取一张。已有表情映射到「默认」时 `default` 不另外生效并提示。保存 `default` 需要读写权限，经 `writeProjectFiles` 的同次读改写；未保存的选择不影响导出。
+- **导出前提示**：表格列出每个表情的 igs 槽位与文件，标出非透明版、保留原名与兼作默认；摘要提示非透明版的表情会带背景显示，但不阻止导出。导出经现有下载出口（`<角色卡名>-igs.zip`），不写企划目录。
+- 只导出原装立绘：`characterOutfits`、场景、BGM 与布局不导出。
+
+## 9. 验证边界
+
+- 单元：`tests/sprites.test.mjs` 覆盖 igs 表情名映射、组名归属与保留原名、非透明与 default、`sprites.json` 的 default 读写、`pack.json` 与 STORE ZIP 往返；以及 DNA 拼词与服装组合、只换表情词、种子偏移、批次命名与路径约束、三种差分模式判断、内置表情到官方表情的映射、自定义表情名约束、合成图抠图（边缘连通、被包住的白色保留、羽化、阈值）、差分／透明版／表情文件命名、`sprites.json` 合并与损坏拒写、可写路径范围。
+- 浏览器：`tests/sprites.browser.mjs` 用 Chromium OPFS 合成企划、合成图与模拟网关（标准网关与 NovelAI 官方），覆盖选角色／服装 → 画底图 → 写入批次 → 重画 → 自动去背景；图生图差分（强度、源图、只换表情词、配方）、单张重画、采用与指定槽位、写入 `expressions/` 与 `sprites.json`、同名时「只写新表情／取消／替换已有」、槽位冲突；种子模式、取消后其余不提交、单独补生成；表情工具 `emotion` 请求；DNA 手改保护；写入中途失败时删除新建文件并恢复被替换文件；导出 igs（default 保存、非透明与保留原名提示、包内图片与 `expressions/` 文件字节一致）；只读时提示原因且不写盘、仍可导出并跳过缺失图片、失败不重试。不执行真实收费生成。
+- ST-GaL 回读（2026-12-03，K5 验收时做，未提交）：浏览器测试导出的合成图包经 ST-GaL `parseCharacterCardPack` 解析出角色卡名、槽位与 3 张 PNG，`resolveSprite` 的精确、情绪组、同向回退与「默认」兜底都命中预期图；`IGS_MOOD_GROUPS` 与 ST-GaL `DEFAULT_MOOD_GROUPS` 逐项相同。
+- 计划中未纳入：Director Tools 去背景（只用本地抠图）、NAI Precise Reference、从 ASK 会话交接时默认用会话名作批次名、按服装导出 `characterOutfits`。
+- 在 SillyTavern 里实际导入图包、显示立绘，以及桌面版目录授权弹窗，仍需人工确认；真实供应商的差分画质、本地抠图在非纯白背景上的效果，以及官方 NovelAI 表情工具待真实账户核验。

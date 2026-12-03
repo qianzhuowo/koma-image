@@ -7,6 +7,8 @@ import { directorEmotions } from '../src/domain/director-tools.ts';
 import { writableProjectPath } from '../src/bridge/project/paths.ts';
 import { variantMode } from '../src/sprites/variant-mode.ts';
 import { parseProjectTags } from '../src/bridge/project/model.ts';
+import { IGS_FORMAT, buildIgsPack, igsFilename, igsMood, igsNameProblem, planIgs, readRegistry, setRegistryDefault } from '../src/sprites/igs.ts';
+import { createArchive, readArchive } from '../src/storage/backup-archive.ts';
 
 const tags = parseProjectTags({ prompt: '1girl, silver hair, red eyes', negative: '', outfits: [
   { id: 'uniform', label: '制服', prompt: 'uniform, red cape, silver hair', negative: 'armor' },
@@ -134,4 +136,72 @@ test('project writes are limited to assets/ and a character expressions/ directo
     'refs/x.png', 'state.live.json', 'characters/guard/expressions/.hidden.png', 'characters/../x/expressions/a.png'])
     assert.throws(() => writableProjectPath(bad), undefined, bad);
   assert.throws(() => writableProjectPath('characters/guard/expressions/a.png', 'cast'));
+});
+
+test('igs mood names follow ST-GaL groups: a label or one of its words; others keep their own name', () => {
+  for (const mood of DEFAULT_MOODS) assert.equal(igsMood(mood), mood, mood);
+  assert.equal(igsMood('平和'), '平和');
+  assert.deepEqual(['开心', '脸红', '生气', '面无表情', ' 微笑 '].map(igsMood), ['喜悦', '害羞', '愤怒', '默认', '喜悦']);
+  assert.equal(igsMood('困倦'), null);
+  assert.equal(igsMood(''), null);
+});
+
+const registry = (expressions, extra = {}) => JSON.stringify({ schema: EXPRESSIONS_SCHEMA, character: 'guard', expressions, ...extra });
+const slot = (file, transparent = true) => ({ file, source: null, recipe: null, batch: 'b', transparent, updated_at: 't' });
+test('igs plan: label owner, kept names, opaque slots, registry default and broken entries', () => {
+  const read = readRegistry(registry({ 开心: slot('开心.png'), 喜悦: slot('喜悦.png'), 困倦: slot('困倦.png', false), 微笑: slot('微笑.png'),
+    坏: slot('../x.png'), 平和: { file: '平和.png' } }, { default: '平和' }));
+  assert.deepEqual(read.slots.map(s => s.slot), ['开心', '喜悦', '困倦', '微笑', '平和']);
+  assert.equal(read.default, '平和');
+  assert.match(read.issues.join(), /「坏」的 file/);
+  const plan = planIgs(read);
+  // 喜悦 owns its own group even though 开心 comes first; 开心 and 微笑 keep their names (ST-GaL matches them exactly).
+  assert.deepEqual(plan.entries.map(e => [e.slot, e.igs, e.mapped]), [['开心', '开心', false], ['喜悦', '喜悦', true], ['困倦', '困倦', false], ['微笑', '微笑', false], ['平和', '平和', true]]);
+  assert.deepEqual(plan.unmapped, ['困倦']);
+  assert.deepEqual(plan.shared, [{ slot: '开心', group: '喜悦', owner: '喜悦' }, { slot: '微笑', group: '喜悦', owner: '喜悦' }]);
+  assert.deepEqual(plan.opaque, ['困倦', '平和']);
+  assert.equal(plan.fallback, '平和');
+  // Without the exact label the first slot of the group takes it.
+  assert.deepEqual(planIgs(readRegistry(registry({ 开心: slot('a.png'), 高兴: slot('b.png') }))).entries.map(e => e.igs), ['喜悦', '高兴']);
+  // A slot that already maps to 默认 wins over the registry default.
+  const own = planIgs(readRegistry(registry({ 面无表情: slot('a.png'), 喜悦: slot('b.png') }, { default: '喜悦' })));
+  assert.deepEqual([own.entries[0].igs, own.fallback], ['默认', null]);
+  assert.match(own.notes.join(), /default 不另外生效/);
+  assert.match(readRegistry(registry({ 喜悦: slot('a.png') }, { default: '没有' })).issues.join(), /default/);
+  assert.throws(() => readRegistry('{oops'), /不是有效 JSON/);
+  assert.throws(() => readRegistry(JSON.stringify({ schema: 'x' })), /schema/);
+});
+
+test('sprites.json default is set and cleared in place; other fields stay', () => {
+  const before = registry({ 喜悦: slot('喜悦.png') }, { note: 'keep' });
+  const set = JSON.parse(setRegistryDefault(before, '喜悦'));
+  assert.deepEqual([set.default, set.note, Object.keys(set.expressions)], ['喜悦', 'keep', ['喜悦']]);
+  assert.equal('default' in JSON.parse(setRegistryDefault(JSON.stringify(set), null)), false);
+  assert.throws(() => setRegistryDefault(before, '悲伤'), /不是已登记/);
+  assert.throws(() => setRegistryDefault(null, '喜悦'), /请先写入表情/);
+  // Merging later expressions keeps the default.
+  assert.equal(JSON.parse(mergeExpressions(JSON.stringify(set), 'guard', { 悲伤: slot('悲伤.png') })).default, '喜悦');
+});
+
+test('igs pack: pack.json + images/* in a STORE zip, refs point at image ids', async () => {
+  const plan = planIgs(readRegistry(registry({ 喜悦: slot('喜悦.png'), 困倦: slot('困倦.png', false) }, { default: '喜悦' })));
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const images = new Map([['喜悦', new Blob([png])], ['困倦', new Blob([png, png])]]);
+  assert.throws(() => buildIgsPack(plan, { cardName: ' ', character: '守卫', aliases: [] }, images), /角色卡名/);
+  assert.throws(() => buildIgsPack(plan, { cardName: '守卫', character: '守卫', aliases: [] }, new Map()), /缺少「喜悦」/);
+  assert.equal(igsNameProblem('a\nb', '角色名'), '角色名不能含控制字符');
+  const entries = buildIgsPack(plan, { cardName: '守卫卡', character: '守卫', aliases: ['夜巡者', '守卫', ' '] }, images);
+  assert.deepEqual(entries.map(e => e[0]), ['pack.json', 'images/0-koma-1-dataUrl.png', 'images/1-koma-2-dataUrl.png']);
+  const pack = JSON.parse(await entries[0][1].text());
+  assert.deepEqual([pack.format, pack.version, pack.characterName], [IGS_FORMAT, 1, '守卫卡']);
+  assert.deepEqual(pack.library, { characters: { 守卫: { 喜悦: 'igs-gen:koma-1', 困倦: 'igs-gen:koma-2', 默认: 'igs-gen:koma-1' } },
+    characterAliases: { 守卫: ['夜巡者'] }, characterOutfits: {}, scenes: {} });
+  assert.deepEqual(pack.images['koma-2'], { id: 'koma-2', files: { dataUrl: { name: 'images/1-koma-2-dataUrl.png', mime: 'image/png' } } });
+  assert.deepEqual(pack.moodGroups, [], 'empty groups keep ST-GaL presets in effect');
+  const zip = await createArchive(entries);
+  const bytes = new Uint8Array(await zip.arrayBuffer()), view = new DataView(bytes.buffer);
+  for (let at = 0; at + 4 <= bytes.length; at++) if (view.getUint32(at, true) === 0x02014b50) assert.equal(view.getUint16(at + 10, true), 0, 'STORE only');
+  const archive = await readArchive(zip);
+  assert.deepEqual([...new Uint8Array(await (await archive.read('images/1-koma-2-dataUrl.png')).arrayBuffer())], [...png, ...png]);
+  assert.equal(igsFilename(' 守/卫. '), '守-卫-igs.zip');
 });

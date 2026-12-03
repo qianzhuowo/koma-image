@@ -73,18 +73,19 @@ export interface ExpressionEntry {
   updated_at: string;
 }
 export const EXPRESSIONS_SCHEMA = 'koma.sprite.expressions.v1';
-/** 合并登记：只改本次写入的槽位，保留其他槽位与未知字段；登记损坏时拒绝覆写。 */
+/** Parse sprites.json for merge, default and export; a broken file is never guessed at or overwritten. */
+export function parseRegistry(text: string): Record<string, unknown> & { expressions: Record<string, unknown> } {
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { throw new Error('expressions/sprites.json 不是有效 JSON；请修复或移走后重试'); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('expressions/sprites.json 需为 JSON 对象');
+  const data = parsed as Record<string, unknown>;
+  if (data.schema !== undefined && data.schema !== EXPRESSIONS_SCHEMA) throw new Error(`expressions/sprites.json 的 schema 不是 ${EXPRESSIONS_SCHEMA}`);
+  const expressions = data.expressions ?? {};
+  if (!expressions || typeof expressions !== 'object' || Array.isArray(expressions)) throw new Error('expressions/sprites.json 的 expressions 需为对象');
+  return { ...data, expressions: expressions as Record<string, unknown> };
+}
+/** 合并登记：只改本次写入的槽位，保留其他槽位与未知字段（含可选的 default）；登记损坏时拒绝覆写。 */
 export function mergeExpressions(previous: string | null, characterId: string, entries: Readonly<Record<string, ExpressionEntry>>) {
-  let data: Record<string, unknown> = {};
-  if (previous !== null) {
-    let parsed: unknown;
-    try { parsed = JSON.parse(previous); } catch { throw new Error('expressions/sprites.json 不是有效 JSON，未写入；请修复或移走后重试'); }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('expressions/sprites.json 需为 JSON 对象，未写入');
-    data = parsed as Record<string, unknown>;
-    if (data.schema !== undefined && data.schema !== EXPRESSIONS_SCHEMA) throw new Error(`expressions/sprites.json 的 schema 不是 ${EXPRESSIONS_SCHEMA}，未写入`);
-    const old = data.expressions;
-    if (old !== undefined && (!old || typeof old !== 'object' || Array.isArray(old))) throw new Error('expressions/sprites.json 的 expressions 需为对象，未写入');
-  }
-  const expressions = { ...(data.expressions as Record<string, unknown> | undefined), ...entries };
-  return JSON.stringify({ ...data, schema: EXPRESSIONS_SCHEMA, character: characterId, expressions }, null, 2);
+  const data = previous === null ? { expressions: {} } : parseRegistry(previous);
+  return JSON.stringify({ ...data, schema: EXPRESSIONS_SCHEMA, character: characterId, expressions: { ...data.expressions, ...entries } }, null, 2);
 }

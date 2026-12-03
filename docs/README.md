@@ -43,7 +43,7 @@ docs/
 | [Koma Layer](workspaces/layer.md) | PSD 导入、Seedream 拆层与母版框选、候选与归档组、ASK 两级备忘、多层底图补画与补缺失件、Rig 切片与分层 PSD 导出 |
 | [图片区域批注](workspaces/annotations.md) | 共享选区、ASK 坐标、双图／原生标注、人工局部回贴与边界色彩对齐 |
 | [设置与 TAGS](workspaces/settings-and-tags.md) | 供应商／Key、模型优先级、备份、词典与补全 |
-| [立绘](workspaces/sprites.md) | 企划角色与服装、立绘 DNA、底图生成与重画、批次目录写入、差分模式判断 |
+| [立绘](workspaces/sprites.md) | 企划角色与服装、立绘 DNA、底图与重画、批次目录、三种差分、本地去背景、审阅写入 `expressions/`、igs 图包导出 |
 
 子功能：[版本演进](workspaces/recipe-retrospect.md)统一维护候选配方组、ASK 推演／同树重整、演进图／大图、原始配方 Diff、图上批注、生成跟踪、回退草稿与定稿；与图片区域批注分开。
 
