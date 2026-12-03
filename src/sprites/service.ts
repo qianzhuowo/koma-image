@@ -24,6 +24,7 @@ import type { MoodSpec, SpriteDna } from './dna.ts';
 import { baseFiles, cutoutFiles, expressionFiles, mergeExpressions, spriteDirectory, variantFiles } from './batch.ts';
 import type { ExpressionEntry, SpriteRecipe } from './batch.ts';
 import { STRENGTH, variantMode } from './variant-mode.ts';
+import { writeWhenIdle } from './project-saver.ts';
 import type { VariantMode } from './variant-mode.ts';
 import { cutoutBlob, cutoutProblem, DEFAULT_CUTOUT } from './cutout.ts';
 import type { CutoutOptions } from './cutout.ts';
@@ -154,7 +155,7 @@ export function createSprites(deps: { services: ApplicationServices; drawing: Dr
     if (!files.length) return;
     set({ writing: true }); patch(id, { writeError: '' });
     try {
-      await bridge.writeProjectFiles(base.projectId, files);
+      await writeWhenIdle(bridge, base.projectId, files);
       const current = find(id);
       if (current) patch(id, { written, ...(cut && current.cutout === cut.cutout ? { cutout: { ...cut.cutout, written: cut.paths.image } } : {}) });
       ui.toast(`已写入 ${cut ? cut.paths.image : written.image}`, 'ok');
@@ -390,7 +391,7 @@ export function createSprites(deps: { services: ApplicationServices; drawing: Dr
         return { path: t.image, value: (cut ?? t.shot).picture.blob, replace: found.has(t.image) };
       });
       files.push({ path: targets[0]!.registry, update: previous => mergeExpressions(previous, base.character.id, entries) });
-      await bridge.writeProjectFiles(base.projectId, files);
+      await writeWhenIdle(bridge, base.projectId, files);
       const done = `已写入 ${writing.length} 个表情到 ${character.path}/expressions/`;
       set({ expressions: { ...state.value.expressions, writing: false, done } });
       ui.toast(done, 'ok');

@@ -237,7 +237,7 @@ test('立绘差分（图生图）：逐张提交、单张重画、透明版，�
   await page.getByRole('button', { name: '写入表情（2）' }).click();
   await page.getByRole('region', { name: '写入表情' }).getByText('已写入 2 个表情到 characters/guard/expressions/').waitFor();
   assert.deepEqual(await page.evaluate(() => listDir('characters/guard/expressions')), [
-    'characters/guard/expressions/sprites.json', 'characters/guard/expressions/喜悦.png', 'characters/guard/expressions/平和.png']);
+    'characters/guard/expressions/moods.json', 'characters/guard/expressions/sprites.json', 'characters/guard/expressions/喜悦.png', 'characters/guard/expressions/平和.png']);
   const registry = await page.evaluate(async () => JSON.parse(await (await projectFile('characters/guard/expressions/sprites.json')).text()));
   assert.equal(registry.schema, 'koma.sprite.expressions.v1');
   assert.equal(registry.character, 'guard');

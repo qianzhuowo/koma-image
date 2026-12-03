@@ -13,7 +13,7 @@ export function protocolDocument() {
 | --- | --- |
 | PROTOCOL.md、state.live.json、live/*.webp | Koma 生成；外部只读。分别是协议、实时状态与有限图片预览 |
 | project.json、characters/、lore/、references/ | 企划资料；按用户任务直接编辑文件，Koma 重新扫描后读取 |
-| characters/<char_id>/expressions/ | 立绘定稿与 sprites.json；只由 Koma 立绘工作区写入，外部只读，不要创建或修改 |
+| characters/<char_id>/expressions/ | 立绘定稿、sprites.json、表情列表 moods.json 与表情方案 plan.json；只由 Koma 立绘工作区写入，外部只读，不要创建或修改 |
 | refs/ | 兼容共享资料及配方／备忘录；外部可按用户任务维护资料，Koma 的 save_ref 也写到这里 |
 | draft.inbox.json | 外部投递一份完整草稿，Koma 只读；修改画板、任务或请求 Koma 保存资料走此入口 |
 | slates/*.slate.json | 任务文件；外部变更进入草稿审阅，确认后才更新本机任务 |

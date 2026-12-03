@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, toRef, watch } from 'vue';
 import { useBridge } from '../app/bridge.ts';
 import { useSprites } from '../app/sprites.ts';
-import { DEFAULT_MOODS, MOOD_TAGS, builtinMood, moodNameProblem } from './dna.ts';
+import { DEFAULT_MOODS, moodNameProblem } from './dna.ts';
+import { useMoodList } from './use-mood-list.ts';
 import type { MoodSpec } from './dna.ts';
 import { directorEmotions, directorLevels } from '../domain/director-tools.ts';
 import type { DirectorEmotion } from '../domain/director-tools.ts';
@@ -14,19 +15,17 @@ import type { SpriteShot } from './service.ts';
 
 const props = defineProps<{ batch: string; character: ProjectCharacter | null; tags: ProjectTags | null; outfitId: string }>();
 const bridge = useBridge(), sprites = useSprites(), state = sprites.state;
-const builtin = Object.keys(MOOD_TAGS);
+/** The selected character's own mood list (built-in preset on first use); plans adjust the same list. */
+const moodList = useMoodList(toRef(props, 'character'));
 const chosen = shallowRef<ReadonlySet<string>>(new Set(DEFAULT_MOODS));
-/** Custom moods belong to the selected character; a plan confirmation adds to the same list. */
-const customBy = shallowRef<ReadonlyMap<string, readonly MoodSpec[]>>(new Map());
-const custom = computed(() => customBy.value.get(props.character?.id ?? '') ?? []);
-const setCustom = (list: readonly MoodSpec[]) => { customBy.value = new Map(customBy.value).set(props.character?.id ?? '', list); };
+watch(() => props.character?.id, () => { chosen.value = new Set(DEFAULT_MOODS); });
 const draftName = shallowRef(''), draftTags = shallowRef(''), draftEmotion = shallowRef<DirectorEmotion>('neutral');
 const strength = shallowRef(STRENGTH.default), defry = shallowRef(0);
 
 const mode = computed(() => state.value.result && state.value.variant?.connection === state.value.result.connection ? state.value.variant.mode : null);
-const names = computed(() => [...builtin, ...custom.value.map(m => m.name)]);
+const names = computed(() => moodList.list.value.map(m => m.name));
 const draftIssue = computed(() => draftName.value.trim() ? moodNameProblem(draftName.value, names.value) || (draftTags.value.trim() ? '' : '请填写表情提示词') : '');
-const moods = computed(() => names.value.filter(n => chosen.value.has(n)).map(n => custom.value.find(m => m.name === n) ?? builtinMood(n)));
+const moods = computed(() => moodList.list.value.filter(m => chosen.value.has(m.name)));
 const shots = computed<SpriteShot[]>(() => [...(state.value.result ? [state.value.result] : []), ...state.value.variants]);
 const adopted = computed(() => shots.value.filter(s => s.slot && s.picture));
 const character = computed(() => bridge.project.value?.characters.find(c => c.id === state.value.result?.character.id) ?? null);
@@ -38,13 +37,15 @@ function toggle(name: string, on: boolean) {
 function addCustom() {
   if (!draftName.value.trim() || draftIssue.value) return;
   const mood: MoodSpec = { name: draftName.value.trim(), tags: draftTags.value.trim(), emotion: draftEmotion.value };
-  setCustom([...custom.value, mood]); toggle(mood.name, true);
+  moodList.set([...moodList.list.value, mood]); toggle(mood.name, true);
   draftName.value = ''; draftTags.value = ''; draftEmotion.value = 'neutral';
 }
-function removeCustom(name: string) { setCustom(custom.value.filter(m => m.name !== name)); toggle(name, false); }
-function acceptPlan(moods: MoodSpec[]) {
-  setCustom([...custom.value.filter(m => !moods.some(n => n.name === m.name)), ...moods]);
-  const next = new Set(chosen.value); for (const m of moods) next.add(m.name); chosen.value = next;
+function removeMood(name: string) { moodList.set(moodList.list.value.filter(m => m.name !== name)); toggle(name, false); }
+/** A plan replaces the list; renamed, edited and added moods become checked, removed ones disappear. */
+function applyPlan(next: MoodSpec[], touched: string[]) {
+  moodList.set(next);
+  const names = new Set(next.map(m => m.name)), keep = new Set([...chosen.value, ...touched].filter(n => names.has(n)));
+  chosen.value = keep;
 }
 const statusText = (s: SpriteShot) => s.kind === 'base' ? '底图' : { queued: '排队中', running: '生成中', done: '', failed: '失败', skipped: '未提交' }[s.status];
 const shown = (s: SpriteShot) => s.transparent && s.cutout ? s.cutout.picture : s.picture;
@@ -58,11 +59,14 @@ const cutCurrent = (s: SpriteShot) => !!s.cutout && s.cutout.options.tolerance =
       <span v-if="mode" class="hint">当前模式：{{ { emotion: '表情工具', img2img: '图生图', seed: '种子模式' }[mode] }}<template v-if="mode === 'seed'">（同种子换表情词，一致性较差）</template></span>
     </div>
     <div class="review-moods" role="group" aria-label="差分表情">
-      <label v-for="n in names" :key="n" class="review-mood" :title="custom.find(m => m.name === n)?.tags ?? MOOD_TAGS[n]">
-        <input type="checkbox" :checked="chosen.has(n)" @change="toggle(n, ($event.target as HTMLInputElement).checked)" /><span>{{ n }}</span>
-        <button v-if="custom.some(m => m.name === n)" class="review-remove" type="button" :aria-label="`删除自定义表情 ${n}`" @click.prevent="removeCustom(n)">×</button>
+      <label v-for="m in moodList.list.value" :key="m.name" class="review-mood" :title="m.tags">
+        <input type="checkbox" :checked="chosen.has(m.name)" @change="toggle(m.name, ($event.target as HTMLInputElement).checked)" /><span>{{ m.name }}</span>
+        <button class="review-remove" type="button" :aria-label="`删除表情 ${m.name}`" @click.prevent="removeMood(m.name)">×</button>
       </label>
     </div>
+    <p v-if="props.character" class="hint" role="status">{{ moodList.loading.value ? '正在读取表情列表…' : moodList.blocked.value ? `${moodList.blocked.value}：「${props.character.name}」的表情列表只保存在本页，刷新后恢复` : `「${props.character.name}」的表情列表保存在 ${moodList.path.value}` }}</p>
+    <p v-if="moodList.error.value" class="hint warn" role="alert">{{ moodList.error.value }}</p>
+    <p v-for="i in moodList.issues.value" :key="i" class="hint warn">{{ i }}</p>
     <div class="review-custom">
       <input v-model="draftName" type="text" maxlength="24" placeholder="自定义表情名" aria-label="自定义表情名" />
       <input v-model="draftTags" type="text" placeholder="表情提示词，如 sleepy, half-closed eyes" aria-label="自定义表情提示词" />
@@ -72,7 +76,7 @@ const cutCurrent = (s: SpriteShot) => !!s.cutout && s.cutout.options.tolerance =
       <button class="btn btn-sm" type="button" :disabled="!draftName.trim() || !!draftIssue" @click="addCustom">添加表情</button>
       <p v-if="draftIssue" class="hint warn">{{ draftIssue }}</p>
     </div>
-    <SpritePlan :character="props.character" :tags="props.tags" :outfit-id="props.outfitId" :mode="state.variant?.mode ?? null" :taken="names" @confirm="acceptPlan" />
+    <SpritePlan :character="props.character" :tags="props.tags" :outfit-id="props.outfitId" :mode="state.variant?.mode ?? null" :current="moodList.list.value" @apply="applyPlan" />
     <div class="review-options">
       <label v-if="mode === 'img2img'" class="review-range">图生图强度 <input v-model.number="strength" type="range" :min="STRENGTH.min" :max="STRENGTH.max" step="0.05" aria-label="图生图强度" /><b>{{ strength.toFixed(2) }}</b></label>
       <label v-if="mode === 'emotion'" class="review-range">表情强度

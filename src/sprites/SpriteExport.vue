@@ -6,6 +6,7 @@ import { createArchive } from '../storage/backup-archive.ts';
 import { download } from '../shared/files.ts';
 import type { ProjectCharacter } from '../bridge/project/model.ts';
 import { expressionFiles } from './batch.ts';
+import { writeWhenIdle } from './project-saver.ts';
 import { buildIgsPack, igsFilename, igsNameProblem, planIgs, readRegistry, setRegistryDefault, IGS_DEFAULT } from './igs.ts';
 import type { IgsPlan, RegistrySlot } from './igs.ts';
 
@@ -73,7 +74,7 @@ async function saveDefault() {
   saving.value = true; error.value = '';
   try {
     const slot = fallback.value || null;
-    await bridge.writeProjectFiles(projectId, [{ path: l.registry, update: previous => setRegistryDefault(previous, slot) }]);
+    await writeWhenIdle(bridge, projectId, [{ path: l.registry, update: previous => setRegistryDefault(previous, slot) }]);
     done.value = slot ? `已把「${slot}」设为默认表情` : '已取消默认表情';
   } catch (e) { error.value = message(e); }
   finally { saving.value = false; }

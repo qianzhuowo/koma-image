@@ -52,7 +52,7 @@ SKILL 只维护任务选路、原稿拆解与角色五要素、画板改词原�
 │   ├── profile.md / profile.txt     完整档案
 │   ├── portrait.png                 立绘，也识别 webp / jpg / jpeg
 │   ├── refs/ 或 extra/              角色专属参考图，两者可并存
-│   └── expressions/                 立绘定稿与 sprites.json，由立绘工作区写入，约定见 workspaces/sprites.md
+│   └── expressions/                 立绘定稿、sprites.json、moods.json 与 plan.json，由立绘工作区写入，约定见 workspaces/sprites.md
 ├── lore/                            设定文本；导入的世界书各占一个子目录（见下文「导入角色卡与世界书」）
 ├── references/                      公共参考图与可选 references.json
 ├── refs/                            原共享资料与 save_ref 保存结果
