@@ -183,7 +183,7 @@ test('another tab can hold the registry while the user opens, switches and unloa
   await other.evaluate(() => releaseRegistry());
   await page.reload(); await bind(page);
   assert.deepEqual(await page.evaluate(async () => [bridge.phase.value, bridge.directory.value,
-    (await navigator.locks.query()).held.some(l => l.name.startsWith('koma-bridge-'))]), ['off', '', false]);
+    (await navigator.locks.query()).held.some(l => l.name.startsWith('koma-bridge-') && l.name !== 'koma-bridge-writer-v1:koma-default')]), ['off', '', false]);
   assert.deepEqual(errors, []);
 });
 
@@ -332,7 +332,8 @@ test('HOME can forget a stalled startup file read while another page keeps its n
   await bind(second);
   assert.equal(await second.evaluate(() => bridge.directory.value), 'another-project');
   const locks = await page.evaluate(async () => (await navigator.locks.query()).held.filter(l => l.name.startsWith('koma-bridge-writer-v1:')));
-  assert.equal(locks.length, 1);
+  // The other project, plus the default project the unmounted page went back to.
+  assert.deepEqual(locks.map(l => l.name.endsWith(':koma-default')).sort(), [false, true]);
   assert.deepEqual(errors, []);
 });
 
@@ -359,7 +360,8 @@ test('unmount releases the writer while background directory enumeration is stil
     await panel.getByRole('button', { name: '企划目录选项' }).click();
     await panel.getByRole('menuitem', { name: '卸载目录' }).click();
     await page.waitForFunction(() => bridge.phase.value === 'off' && !bridge.busy.value);
-    assert.equal(await page.evaluate(async () => (await navigator.locks.query()).held.some(l => l.name.startsWith('koma-bridge-writer-v1:'))), false);
+    // The project's writer is released; only the default project's lock remains.
+    assert.deepEqual(await page.evaluate(async () => (await navigator.locks.query()).held.filter(l => l.name.startsWith('koma-bridge-writer-v1:')).map(l => l.name)), ['koma-bridge-writer-v1:koma-default']);
     await page.evaluate(() => { resumeDisk(); delete window.resumeDisk; });
   }
   assert.deepEqual(errors, []);

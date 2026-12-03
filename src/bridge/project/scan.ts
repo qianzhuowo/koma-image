@@ -1,6 +1,6 @@
 import type { RefEntry } from '../../ask/reference-source.ts';
 import type { RefCatalog } from '../refs.ts';
-import { REF_LIMITS, refPath, refKind, projectFile, missing, permissionError } from './paths.ts';
+import { REF_LIMITS, HISTORY_DIR, refPath, refKind, projectFile, missing, permissionError } from './paths.ts';
 import { parseProjectTags, projectObject } from './model.ts';
 import type { ProjectCharacter, ProjectData, ProjectReference } from './model.ts';
 
@@ -44,7 +44,7 @@ export async function scanProject(root: FileSystemDirectoryHandle, signal: Abort
     try {
       if (typeof value !== 'string') throw new Error('路径需为文本');
       const parts = refPath(value);
-      if (['live', 'slates', 'assets', 'refs'].includes(parts[0]!) || parts.some(p => /\.(?:json|md)$/i.test(p))) throw new Error('资料目录不能占用协同文件位置');
+      if (['live', 'slates', 'assets', 'refs', HISTORY_DIR].includes(parts[0]!) || parts.some(p => /\.(?:json|md)$/i.test(p))) throw new Error('资料目录不能占用协同文件位置');
       paths[key] = value;
     } catch (e) { issues.push(`project.json paths.${key}：${note(e)}`); }
   }

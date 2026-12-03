@@ -28,6 +28,7 @@ import { writableProjectPath } from "./project/paths.ts";
 import type { RefCatalog } from "./refs.ts";
 import type { MetadataCache } from "./project/scan.ts";
 import { emptyRefs } from "../ask/reference-source.ts";
+import { createDefaultProject, historyRoot } from "./default-project.ts";
 
 type DirectoryReader = { id: string; root: FileSystemDirectoryHandle; signal: AbortSignal; abort: AbortController };
 const registryWaitMs = 1500;
@@ -44,6 +45,7 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
   let catalog: RefCatalog = { files: [], limited: false };
   const project = shallowRef<RefCatalog["project"]>(), projectOpen = shallowRef(false), metadataCache: MetadataCache = new Map();
   const pageScope = crypto.randomUUID();
+  const fallback = createDefaultProject(storage);
   let mount: Mount | null = null, active: (DirectoryReader & { driver: ReturnType<typeof fileDriver>; release: () => Promise<void> }) | null = null;
   let reader: DirectoryReader | null = null;
   const unregistered = shallowRef<Directory | null>(null);
@@ -274,6 +276,7 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
   }
   async function browseUnregistered(handle: Directory) {
     const previous = mount;
+    await fallback.stop();
     await stop();
     mount = null; unregistered.value = handle; directory.value = handle.name;
     phase.value = "permission"; receipt.value = null; snapshots.clear();
@@ -283,6 +286,8 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
   async function activate(entry: Mount) {
     if (disposed) return;
     if (services.data.phase !== "ready") throw new Error("数据维护期间暂不能恢复同步");
+    // A user project replaces the default project; release its lock first, it may be this very folder.
+    await fallback.stop();
     await stop();
     mount = entry; unregistered.value = null; directory.value = entry.handle.name; phase.value = "permission"; receipt.value = null; snapshots.clear();
     if (await waitForConnection(() => entry.handle.queryPermission({ mode: "readwrite" })) !== "granted") {
@@ -316,8 +321,11 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
   }
   const restored = operation(async () => {
     await ask.restored;
+    await fallback.load();
     const saved = await storage.read<Mount | null>("active");
     if (saved && !disposed) await activate(saved);
+    // Waiting for another tab's lock must not hold the bridge operation.
+    else if (!disposed) void fallback.start();
   }, directoryError);
   function operation(work: () => Promise<void>, failed: (e: unknown) => void = e => { error.value = message(e); }) {
     if (busy.value || disposed) return Promise.resolve();
@@ -348,6 +356,27 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
       resumeMaintenance(); schedule();
     },
   });
+  const writeIssue = computed(() => phase.value === "active" ? ""
+    : !directory.value ? "未挂载企划目录，结果只保留在本页，不写盘。"
+    : phase.value === "readonly" ? "企划目录只有只读权限，启用读写同步后才能写入。"
+    : phase.value === "occupied" ? "另一个标签页正在同步此企划，本页不写入。"
+    : phase.value === "permission" ? "尚未获得企划目录权限，不写盘。"
+    : `企划目录不可用：${error.value || "请重新挂载"}`);
+  const history = computed(() => { void mountRevision.value; return historyRoot({ directory: directory.value, projectId: active && phase.value === "active" ? active.id : null,
+    projectLabel: project.value?.title || directory.value, projectIssue: writeIssue.value, fallback: fallback.state.value, fallbackId: fallback.id() }); });
+  let lastNotice = "";
+  const stopNotice = watch(() => fallback.state.value.notice, notice => {
+    if (!notice || notice === lastNotice) return;
+    lastNotice = notice;
+    deps.ui.toast(notice, "err", { label: "重新授权", run: async () => { await fallback.reauthorize(); } });
+  });
+  function pickDefaultFolder() {
+    const picker = directoryPicker();
+    if (!picker) { deps.ui.toast("浏览器不支持选择文件夹", "err"); return Promise.resolve(); }
+    // Invoke the picker in the click stack, before any await consumes user activation.
+    return fallback.choose(picker({ mode: "readwrite", id: "koma-default" }))
+      .catch((e: unknown) => { if (!(e instanceof DOMException && e.name === "AbortError")) deps.ui.toast(message(e), "err"); });
+  }
   return { slateMappings: slateSync?.mappings ?? shallowRef([]),
     mapSlate(id: string) { return operation(async () => { await slateSync?.map(id); }); },
     resolveSlate(id: string, mode: "local" | "review") { return operation(async () => { await slateSync?.resolve(id, mode); }); },
@@ -359,21 +388,25 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
     /** Identity of the mounted project, frozen by workspaces that write later. */
     projectId: () => mount?.id ?? null,
     /** Why project files cannot be written now; empty only with an active read-write session. */
-    projectWriteIssue: computed(() => phase.value === "active" ? ""
-      : !directory.value ? "未挂载企划目录，结果只保留在本页，不写盘。"
-      : phase.value === "readonly" ? "企划目录只有只读权限，启用读写同步后才能写入。"
-      : phase.value === "occupied" ? "另一个标签页正在同步此企划，本页不写入。"
-      : phase.value === "permission" ? "尚未获得企划目录权限，不写盘。"
-      : `企划目录不可用：${error.value || "请重新挂载"}`),
-    /** Create files under assets/ or a character's expressions/ in the frozen project. Existing files are kept
+    projectWriteIssue: writeIssue,
+    /** The default project used while no project is mounted: browser storage or the chosen default folder. */
+    defaultProject: fallback.state,
+    /** Where history is written now and why not; pass `projectId` to writeProjectFiles. */
+    historyTarget: history,
+    historyRoot: () => history.value,
+    pickDefaultFolder,
+    forgetDefaultFolder: () => fallback.forget().catch((e: unknown) => { deps.ui.toast(message(e), "err"); }),
+    reauthorizeDefaultFolder: () => fallback.reauthorize().catch((e: unknown) => { deps.ui.toast(message(e), "err"); return false; }),
+    /** Create files under assets/, a character's expressions/ or history/ in the frozen project (a mounted
+     * project or the default project). Existing files are kept
      * unless the entry is an explicit, user-confirmed replace or a read-modify-write update of a Koma registry;
      * a failed batch removes the files it created and restores the ones it replaced. */
     writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
-      const session = active;
-      if (!session || phase.value !== "active" || session.id !== projectId) return Promise.reject(new Error("企划目录已切换或没有读写权限，未写入"));
+      const own = active && phase.value === "active" && active.id === projectId ? active : null, session = own ?? fallback.session(projectId);
+      if (!session) return Promise.reject(new Error("企划目录已切换或没有读写权限，未写入"));
       if (busy.value) return Promise.reject(new Error("企划目录正在切换，请稍后写入"));
       if (services.data.phase !== "ready") return Promise.reject(new Error("数据维护期间暂不能写入企划目录"));
-      try { for (const file of files) writableProjectPath(file.path, project.value?.paths); }
+      try { for (const file of files) writableProjectPath(file.path, own ? project.value?.paths : undefined); }
       catch (e) { return Promise.reject(e); }
       busy.value = true;
       const job = services.data.write(async () => {
@@ -463,6 +496,7 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
         if (mount) await storage.clearActive(mount.id);
         await stop();
         mount = null; unregistered.value = null; projectOpen.value = false; snapshots.clear(); directory.value = ""; phase.value = "off"; receipt.value = null;
+        void fallback.start();
       });
     },
     importFile(file: File) { return operation(async () => {
@@ -484,7 +518,7 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
     }); },
     exportState() { return operation(async () => { await restored; const { state } = capture(); download(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }), "state.live.json"); }); },
     exportProtocol() { download(new Blob([protocolDocument()], { type: "text/markdown" }), "PROTOCOL.md"); },
-    async dispose() { disposed = true; cancelLookup.value?.(); disconnectFiles(); disconnectSlates?.(); disconnectRefs(); unsubscribe(); stops.forEach(stop => stop()); unregister(); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("focus", visibility); await restored; await stop(); await receiving; await flush(); snapshots.clear(); },
+    async dispose() { disposed = true; cancelLookup.value?.(); disconnectFiles(); disconnectSlates?.(); disconnectRefs(); unsubscribe(); stops.forEach(stop => stop()); unregister(); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("focus", visibility); await restored; stopNotice(); await stop(); await fallback.dispose(); await receiving; await flush(); snapshots.clear(); },
   };
 }
 export type Bridge = ReturnType<typeof createBridge>;

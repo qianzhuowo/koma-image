@@ -7,7 +7,9 @@ import type { Directory } from './fs-driver.ts';
 import AppIcon from '../shared/AppIcon.vue';
 defineProps<{home?:boolean}>();
 const bridge=useBridge(),ask=useAsk(),ui=useUi();
-const attention=computed(()=>!!bridge.directory.value&&!['active','readonly'].includes(bridge.phase.value));
+const attention=computed(()=>bridge.directory.value ? !['active','readonly'].includes(bridge.phase.value) : !!bridge.defaultProject.value.notice);
+// Unmounted, the chip still says where history goes now: the default project, or why it cannot be written.
+const fallbackHint=computed(()=>{const h=bridge.historyTarget.value,n=bridge.defaultProject.value.notice;return `历史写入${h.issue?'：'+h.issue:' '+h.label}${n?'。'+n:''}。选择目录，或拖入企划文件夹`;});
 const title=computed(()=>bridge.project.value?.title||bridge.directory.value||'企划目录');
 const label=computed(()=>bridge.mountStep.value ? '取消挂载' : bridge.directory.value ? `打开企划集 · ${title.value}` : '挂载企划目录');
 async function activate(){
@@ -40,7 +42,7 @@ async function drop(event: DragEvent) {
 </script>
 <template>
   <button class="directory-chip" :class="{attention,home}" type="button" :aria-label="label"
-    :title="bridge.mountStep.value ? bridge.mountStep.value + '，点击取消' : bridge.error.value || (bridge.directory.value ? title : '选择目录，或拖入企划文件夹')"
+    :title="bridge.mountStep.value ? bridge.mountStep.value + '，点击取消' : bridge.error.value || (bridge.directory.value ? title : fallbackHint)"
     :disabled="!bridge.directory.value && bridge.busy.value && !bridge.mountStep.value" @click="activate" @dragover="dragOver" @drop="drop">
     <i v-if="home && bridge.directory.value" class="directory-dot" aria-hidden="true"></i>
     <AppIcon :name="bridge.mountStep.value ? 'i-close' : 'i-folder'"/><span>{{ bridge.mountStep.value ? bridge.mountStep.value + ' · 取消' : title }}</span>

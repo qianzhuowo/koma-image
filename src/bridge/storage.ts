@@ -25,7 +25,9 @@ export function bridgeStorage(services: ApplicationServices) {
         await done;
       });
     },
-    async register(handle: Directory, signal: AbortSignal): Promise<Mount> {
+    /** Find or create the durable identity of a directory. `active` also makes it the mount restored on reload;
+     * the default working folder registers without it. */
+    async register(handle: Directory, signal: AbortSignal, active = true): Promise<Mount> {
       return navigator.locks.request(names.bridgeRegistry, { signal }, async () => {
         const all = await readWhileMounted(signal, () => read<Mount[]>("directories")) ?? [];
         // A broken old handle must not delay a positive match from another one.
@@ -51,11 +53,17 @@ export function bridgeStorage(services: ApplicationServices) {
           try {
             const state = tx.objectStore("state");
             if (!known) state.put([...all, entry], "directories");
-            state.put(entry, "active");
+            if (active) state.put(entry, "active");
             await done;
           } finally { signal.removeEventListener("abort", cancel); }
         });
         return entry;
+      });
+    },
+    remove(key: string) {
+      return services.data.write(async () => {
+        const tx = services.databases.transaction(names.databases.bridge, "state", "readwrite"), done = transactionDone(tx);
+        tx.objectStore("state").delete(key); await done;
       });
     },
     received: (context: string, id: string) => read<Received>(`receipt:${context}:${id}`),
