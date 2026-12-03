@@ -33,3 +33,12 @@ export function composeProjectTags(tags: ProjectTags, outfitId = '') {
   return { prompt: join(tags.prompt, outfit?.prompt), negative: join(tags.negative, outfit?.negative) };
 }
 export const projectObject = record;
+/** Inline TAG content first, otherwise the indexed TAG file through the frozen reference snapshot. */
+export async function loadProjectTags(character: ProjectCharacter, source: { read(path: string, signal: AbortSignal, limit: number): Promise<{ file: File }> } | null, signal: AbortSignal): Promise<ProjectTags> {
+  if (character.tagContent) return character.tagContent;
+  if (!source || !character.tags.path) throw new Error('TAG 来源已断开');
+  const { file } = await source.read(character.tags.path, signal, 1024 * 1024);
+  const value = await file.text();
+  signal.throwIfAborted();
+  return parseProjectTags(value);
+}

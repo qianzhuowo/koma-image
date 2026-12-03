@@ -23,7 +23,7 @@ import type { BridgeSnapshot, InboxReceipt, ExternalOrigin } from "./protocol.ts
 import { liveState, previewPictures } from "./state.ts";
 import { previewCache } from "./previews.ts";
 import { protocolDocument } from "./protocol-doc.ts";
-import { scanRefs, refIndex, referenceSnapshot } from "./refs.ts";
+import { scanRefs, refIndex, referenceSnapshot, refPath } from "./refs.ts";
 import type { RefCatalog } from "./refs.ts";
 import type { MetadataCache } from "./project/scan.ts";
 import { emptyRefs } from "../ask/reference-source.ts";
@@ -355,6 +355,38 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
     closeProject() { projectOpen.value = false; },
     refreshProject() { metadataCache.clear(); return reader ? scanReader(reader) : sync(); },
     referenceSnapshot: readSnapshot,
+    /** Identity of the mounted project, frozen by workspaces that write later. */
+    projectId: () => mount?.id ?? null,
+    /** Why project files cannot be written now; empty only with an active read-write session. */
+    projectWriteIssue: computed(() => phase.value === "active" ? ""
+      : !directory.value ? "未挂载企划目录，结果只保留在本页，不写盘。"
+      : phase.value === "readonly" ? "企划目录只有只读权限，启用读写后才能写入批次目录。"
+      : phase.value === "occupied" ? "另一个标签页正在同步此企划，本页不写入。"
+      : phase.value === "permission" ? "尚未获得企划目录权限，不写盘。"
+      : `企划目录不可用：${error.value || "请重新挂载"}`),
+    /** Create new files under assets/ of the frozen project. Existing files are never overwritten. */
+    writeProjectFiles(projectId: string, files: readonly { path: string; value: Blob | string }[]) {
+      const session = active;
+      if (!session || phase.value !== "active" || session.id !== projectId) return Promise.reject(new Error("企划目录已切换或没有读写权限，未写入"));
+      if (busy.value) return Promise.reject(new Error("企划目录正在切换，请稍后写入"));
+      if (services.data.phase !== "ready") return Promise.reject(new Error("数据维护期间暂不能写入企划目录"));
+      for (const file of files) if (refPath(file.path)[0] !== "assets") return Promise.reject(new Error("只能写入企划 assets/ 目录"));
+      busy.value = true;
+      const job = services.data.write(async () => {
+        for (const file of files) if (await session.driver.exists(file.path)) throw new Error(`${file.path} 已存在，未覆盖`);
+        const written: string[] = [];
+        try {
+          for (const file of files) { await session.driver.write(file.path, file.value, session.signal); written.push(file.path); }
+        } catch (e) {
+          // Remove only this call's files so a later retry starts from a clean path.
+          const cleanup = new AbortController().signal;
+          for (const path of written.reverse()) await session.driver.remove(path, cleanup).catch(() => {});
+          throw e;
+        }
+      });
+      fileJobs.add(job);
+      return job.finally(() => { fileJobs.delete(job); busy.value = false; resumeMaintenance(); schedule(); });
+    },
     phase, directory, error, receipt, busy, canUnmount, mountStep, restored, refs, refFiles,
     temporaryReader: computed(() => !!unregistered.value), supported: !!directoryPicker(),
     cancelMount() {

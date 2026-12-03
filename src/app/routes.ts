@@ -1,4 +1,4 @@
-export const workspaces = ["home", "image", "chat", "edit", "tags"] as const;
+export const workspaces = ["home", "image", "chat", "edit", "sprites", "tags"] as const;
 export type WorkspaceId = (typeof workspaces)[number];
 export const settingsSections = [
   "connections",
@@ -21,6 +21,7 @@ export const workspaceInfo = {
   image: { name: "绘图", subtitle: "IMAGE", description: "NovelAI 文生图" },
   chat: { name: "对话", subtitle: "CHAT", description: "多模型对话改图" },
   edit: { name: "编辑", subtitle: "EDIT", description: "图生图、重绘与放大" },
+  sprites: { name: "立绘", subtitle: "SPRITES", description: "企划角色底图与差分" },
   tags: {
     name: "词典",
     subtitle: "TAGS",

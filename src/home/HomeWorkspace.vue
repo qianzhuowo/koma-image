@@ -98,7 +98,7 @@ const recent = computed(() => {
 const alone = computed(() => !others.value.length && !view.value.finals.length);
 const activeSlate = computed(() => slates.list.value.find(s => s.id === slates.activeId.value));
 const completed = computed(() => activeSlate.value?.todos.filter(t => t.status === 'done').length ?? 0);
-const continueLabel = computed(() => view.value.preferences.lastLocation?.workspace === 'tags' ? '继续查词' : lead.value?.workspace === 'edit' ? '继续编辑' : lead.value?.workspace === 'chat' ? '继续对话' : '继续绘图');
+const continueLabel = computed(() => view.value.preferences.lastLocation?.workspace === 'tags' ? '继续查词' : view.value.preferences.lastLocation?.workspace === 'sprites' ? '继续立绘' : lead.value?.workspace === 'edit' ? '继续编辑' : lead.value?.workspace === 'chat' ? '继续对话' : '继续绘图');
 const source = (p: HomePicture) => pictureUrl(p, { home, drawing, chat });
 const label = (id: string) => { void ask.libraryRevision.value; return ask.favoriteLabelFor(id) ?? ''; };
 const meta = (line: HomeLine) => [line.count !== null ? `${line.count} ${line.workspace === 'chat' ? '轮' : '张'}` : '', activityTime(line.updatedAt)].filter(Boolean).join(' · ');

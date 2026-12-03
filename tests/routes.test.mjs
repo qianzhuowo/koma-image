@@ -10,7 +10,7 @@ test("safe default and neutral workspace links", () => {
   assert.equal(parseRoute("#/tags?q=blue").workspace, "tags");
 });
 test("overlay URLs preserve the workspace identity", () => {
-  for (const workspace of ["home", "image", "chat", "edit", "tags"]) {
+  for (const workspace of ["home", "image", "chat", "edit", "sprites", "tags"]) {
     for (const overlay of [null, "settings"]) {
       const route = { workspace, overlay, section: "backup" };
       const parsed = parseRoute(routeHash(route));

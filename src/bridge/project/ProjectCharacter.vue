@@ -7,7 +7,7 @@ import { characterCapability } from '../../domain/characters.ts';
 import { copyText } from '../../shared/files.ts';
 import AppIcon from '../../shared/AppIcon.vue';
 import PopoverMenu from '../../shared/ui/PopoverMenu.vue';
-import { composeProjectTags, parseProjectTags } from './model.ts';
+import { composeProjectTags, loadProjectTags } from './model.ts';
 import type { ProjectCharacter, ProjectTags } from './model.ts';
 import { useProjectActions } from './use-project-actions.ts';
 import ProjectMedia from './ProjectMedia.vue';
@@ -24,7 +24,7 @@ watch([()=>JSON.stringify(props.character),()=>bridge.refFiles.value.find(f=>f.p
   const c=props.character,key=`${bridge.projectEpoch.value}:${c.path}`,previous=outfitChoices.get(key)??(key===characterKey?outfit.value:undefined);
   controller?.abort();const own=controller=new AbortController();tags.value=null;outfit.value='';error.value='';if(key!==characterKey)tab.value='tags';characterKey=key;
   if(!c.tags.available)return;
-  try{let next=c.tagContent;if(!next){const source=bridge.referenceSnapshot();if(!source||!c.tags.path)throw new Error('TAG 来源已断开');const {file}=await source.read(c.tags.path,own.signal,1024*1024);const value=await file.text();own.signal.throwIfAborted();next=parseProjectTags(value);}outfit.value=previous===undefined?(next.outfits[0]?.id??''):next.outfits.some(o=>o.id===previous)?previous:'';tags.value=next;}
+  try{const next=await loadProjectTags(c,bridge.referenceSnapshot(),own.signal);outfit.value=previous===undefined?(next.outfits[0]?.id??''):next.outfits.some(o=>o.id===previous)?previous:'';tags.value=next;}
   catch(e){if(!own.signal.aborted)error.value=message(e);}
 },{immediate:true});
 watch(outfit,value=>{if(tags.value)outfitChoices.set(characterKey,value);});

@@ -34,6 +34,15 @@ export function fileDriver(root: FileSystemDirectoryHandle) {
         return { text: await file.text(), version: `${file.lastModified}:${file.size}` };
       } catch (e) { if (e instanceof DOMException && e.name === "NotFoundError") return null; throw e; }
     },
+    async exists(path: string) {
+      try { const { directory, name } = await parent(path); await directory.getFileHandle(name); return true; }
+      catch (e) {
+        if (e instanceof DOMException && e.name === "NotFoundError") return false;
+        // A directory with this name also occupies the path.
+        if (e instanceof DOMException && e.name === "TypeMismatchError") return true;
+        throw e;
+      }
+    },
     async write(path: string, value: string | Blob, signal: AbortSignal) {
       signal.throwIfAborted();
       const { directory, name } = await parent(path, true);

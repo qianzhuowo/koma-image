@@ -17,6 +17,9 @@ import ImageWorkspace from "../workspaces/image/ImageWorkspace.vue";
 import ChatWorkspace from "../workspaces/chat/ChatWorkspace.vue";
 import TagsWorkspace from "../workspaces/tags/TagsWorkspace.vue";
 import EditWorkspace from "../workspaces/edit/EditWorkspace.vue";
+import SpritesWorkspace from "../sprites/SpritesWorkspace.vue";
+import { createSprites } from "../sprites/service.ts";
+import { spritesKey } from "./sprites.ts";
 import ConfirmSheet from "../shared/ConfirmSheet.vue";
 import CompactLayoutNotice from "./CompactLayoutNotice.vue";
 import ToastList from "../shared/ToastList.vue";
@@ -100,6 +103,9 @@ onScopeDispose(() => ask.dispose());
 const bridge = createBridge({ services, ask, drawing, router, ui, slates });
 provide(bridgeKey, bridge);
 onScopeDispose(() => { void bridge.dispose(); });
+const sprites = createSprites({ services, drawing, bridge, ui });
+provide(spritesKey, sprites);
+onScopeDispose(() => sprites.dispose());
 usePresentation(shell, ui);
 const editCreated = shallowRef(router.route.value.workspace === "edit");
 watch(() => router.route.value.workspace, w => { if (w === "edit") editCreated.value = true; });
@@ -135,12 +141,13 @@ const workspaces = {
   home: HomeWorkspace,
   image: ImageWorkspace,
   chat: ChatWorkspace,
+  sprites: SpritesWorkspace,
   tags: TagsWorkspace,
 };
 </script>
 <template>
   <IconSymbols />
-  <KeepAlive :max="4">
+  <KeepAlive :max="5">
     <component
       v-if="router.route.value.workspace !== 'edit'"
       :is="workspaces[router.route.value.workspace]"

@@ -9,6 +9,7 @@ import type { Ids } from "../ids.ts";
 import type { ChatModelState } from "../chat-context.ts";
 import { historyIndex } from "./history.ts";
 import type { Fields } from "../../storage/records.ts";
+import type { WorkspaceId } from "../../app/routes.ts";
 
 /** What the digest reads from a history or favorite record; never the blobs. */
 export interface DigestImage {
@@ -57,7 +58,7 @@ export interface DigestChat {
 }
 export interface DigestInput {
   readonly askTurnId?: string;
-  readonly workspace: "home" | "image" | "chat" | "edit" | "tags";
+  readonly workspace: WorkspaceId;
   readonly anchor: string | null;
   readonly form: DigestForm;
   readonly boardId?: string;
