@@ -15,6 +15,13 @@ export function refKind(path: string): 'text' | 'image' {
   if (image.test(path)) return 'image';
   throw new Error('不支持此资料类型');
 }
+/** Workspaces may write only under assets/ or directly inside <characters>/<char_id>/expressions/. */
+export function writableProjectPath(path: string, characters = 'characters') {
+  const parts = refPath(path), root = refPath(characters);
+  if (parts[0] === 'assets' && parts.length > 1) return parts;
+  if (parts.length === root.length + 3 && root.every((p, i) => parts[i] === p) && parts[root.length + 1] === 'expressions') return parts;
+  throw new Error('只能写入企划 assets/ 或角色 expressions/ 目录');
+}
 export const missing = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
 export const permissionError = (e: unknown) => e instanceof DOMException && ['NotAllowedError', 'SecurityError', 'AbortError'].includes(e.name);
 export async function projectFile(root: FileSystemDirectoryHandle, path: string) {

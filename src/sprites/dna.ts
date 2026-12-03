@@ -2,6 +2,7 @@
 // 格式对齐 ST-GaL 立绘工坊（src/studio/dna.ts）；白底构图供后续本地抠图。
 import { composeProjectTags } from '../bridge/project/model.ts';
 import type { ProjectTags } from '../bridge/project/model.ts';
+import type { DirectorEmotion } from '../domain/director-tools.ts';
 
 export interface SpriteDna {
   /** 共同 TAG 加所选服装，即固定外观标签。 */
@@ -44,14 +45,37 @@ export const MOOD_TAGS: Readonly<Record<string, string>> = Object.freeze({
 });
 /** 底图固定使用的表情。 */
 export const BASE_MOOD = '平和';
+/** 首次打开时勾选的差分（ST-GaL DEFAULT_MOODS 去掉底图已有的「平和」）。 */
+export const DEFAULT_MOODS: readonly string[] = Object.freeze(['喜悦', '害羞', '愤怒', '悲伤', '惊讶', '思考', '默认']);
+/** 表情工具只接受 24 种官方表情；表情词作为补充描述一并提交。 */
+export const MOOD_EMOTION: Readonly<Record<string, DirectorEmotion>> = Object.freeze({
+  平和: 'neutral', 喜悦: 'happy', 愤怒: 'angry', 悲伤: 'sad', 惊讶: 'surprised', 害羞: 'shy', 紧张: 'nervous',
+  思考: 'thinking', 爱恋: 'love', 嫌弃: 'disgusted', 得意: 'smug', 冷淡: 'bored', 大笑: 'laughing', 哭泣: 'sad',
+  不满: 'irritated', 无奈: 'tired', 心虚: 'nervous', 委屈: 'hurt', 怀疑: 'confused', 动情: 'aroused', 害怕: 'scared',
+  兴奋: 'excited', 担忧: 'worried', 坚定: 'determined', 调皮: 'playful', 默认: 'neutral',
+});
+/** 一个差分表情：名称即文件名与 expressions/ 槽位，tags 为英文表情词。 */
+export interface MoodSpec { name: string; tags: string; emotion: DirectorEmotion }
+export const builtinMood = (name: string): MoodSpec => ({ name, tags: MOOD_TAGS[name] ?? '', emotion: MOOD_EMOTION[name] ?? 'neutral' });
+/** 自定义表情名会成为文件名：单级、非隐藏、不含非法字符，也不能与登记文件同名。 */
+export function moodNameProblem(name: string, taken: readonly string[] = []) {
+  const value = name.trim();
+  if (!value) return '表情名不能为空';
+  if (value.length > 24) return '表情名最多 24 个字符';
+  if (value.startsWith('.') || /[\\/:*?"<>|\x00-\x1f]/.test(value)) return '表情名不能以点开头，也不能包含 \\ / : * ? " < > | 或控制字符';
+  if (/^sprites$/i.test(value) || value.toLowerCase().endsWith('.json')) return '该名称与表情登记文件冲突';
+  if (taken.includes(value)) return `表情「${value}」已存在`;
+  return '';
+}
 export const COMPOSITION = 'solo, standing, cowboy shot, looking at viewer, simple background, white background';
 export const DEFAULT_NEGATIVE = 'lowres, bad anatomy, bad hands, text, watermark, multiple views, cropped';
 export const SEED_LIMIT = 4294967295;
 
 const splitTags = (s: string) => s.split(/[,，\n]/).map(t => t.trim()).filter(Boolean);
 
-export function buildSpritePrompt(dna: Pick<SpriteDna, 'appearance' | 'composition'>, mood: string): string {
-  const tags = [...splitTags(dna.appearance), ...splitTags(MOOD_TAGS[mood] ?? mood), ...splitTags(dna.composition)];
+export function buildSpritePrompt(dna: Pick<SpriteDna, 'appearance' | 'composition'>, mood: string | Pick<MoodSpec, 'tags'>): string {
+  const words = typeof mood === 'string' ? MOOD_TAGS[mood] ?? mood : mood.tags;
+  const tags = [...splitTags(dna.appearance), ...splitTags(words), ...splitTags(dna.composition)];
   return [...new Set(tags)].join(', ');
 }
 

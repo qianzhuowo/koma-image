@@ -43,6 +43,13 @@ export function fileDriver(root: FileSystemDirectoryHandle) {
         throw e;
       }
     },
+    /** Detached copy of a file's bytes, so a replaced file can be restored after a failed batch. */
+    async snapshot(path: string) {
+      try {
+        const { directory, name } = await parent(path), file = await (await directory.getFileHandle(name)).getFile();
+        return new Blob([await file.arrayBuffer()], { type: file.type });
+      } catch (e) { if (e instanceof DOMException && e.name === "NotFoundError") return null; throw e; }
+    },
     async write(path: string, value: string | Blob, signal: AbortSignal) {
       signal.throwIfAborted();
       const { directory, name } = await parent(path, true);

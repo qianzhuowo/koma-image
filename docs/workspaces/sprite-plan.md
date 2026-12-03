@@ -74,5 +74,5 @@ characters/<char_id>/expressions/sprites.json  槽位登记：表情名 → 文�
 | 期 | 内容 |
 | --- | --- |
 | K4a | 已完成（2026-12-03，现行行为见[立绘工作区](sprites.md)）：工作区骨架、企划角色读取、DNA、底图生成、批次目录写入 |
-| K4b | 两种差分模式、去背景、审阅与写入 `expressions/` |
+| K4b | 已完成（2026-12-03，现行行为见[立绘工作区](sprites.md)）：两种差分模式（另含种子模式）、本地去背景、审阅与写入 `expressions/` |
 | K5 | igs 导出，并用 ST-GaL 回读验证 |

@@ -8,6 +8,7 @@ import { message } from '../app/ui.ts';
 import WorkspaceSwitch from '../shared/WorkspaceSwitch.vue';
 import ThemeToggle from '../shared/ThemeToggle.vue';
 import DirectoryChip from '../bridge/DirectoryChip.vue';
+import SpriteReview from './SpriteReview.vue';
 import { loadProjectTags } from '../bridge/project/model.ts';
 import type { ProjectTags } from '../bridge/project/model.ts';
 import { BASE_MOOD, COMPOSITION, DEFAULT_NEGATIVE, dnaFromTags, dnaProblem, randomSpriteSeed, variantSeed } from './dna.ts';
@@ -22,6 +23,9 @@ lifecycle.whileActive(() => { void sprites.refreshVariant(undefined, true); });
 const state = sprites.state;
 const characters = computed(() => bridge.project.value?.characters ?? []);
 const characterId = shallowRef(''), outfitId = shallowRef(''), tags = shallowRef<ProjectTags | null>(null), tagsError = shallowRef('');
+/** TAG values last written into the DNA; differing current values are manual edits and are never overwritten silently. */
+const applied = shallowRef<{ appearance: string; negative: string } | null>(null);
+const incoming = shallowRef<{ appearance: string; negative: string; label: string } | null>(null);
 const character = computed(() => characters.value.find(c => c.id === characterId.value) ?? null);
 // Small JSON form state; the base image itself lives in the app-level service.
 const dna = shallowRef<SpriteDna>({ appearance: '', composition: COMPOSITION, negative: DEFAULT_NEGATIVE, seed: randomSpriteSeed(), width: 832, height: 1216 });
@@ -49,8 +53,20 @@ onBeforeUnmount(() => tagsRead?.abort());
 function applyTags() {
   if (!tags.value) return;
   const next = dnaFromTags(tags.value, outfitId.value, dna.value.seed, { width: dna.value.width, height: dna.value.height });
-  edit({ appearance: next.appearance, negative: next.negative });
+  const value = { appearance: next.appearance, negative: next.negative }, current = dna.value;
+  const edited = applied.value ? current.appearance !== applied.value.appearance || current.negative !== applied.value.negative
+    : !!current.appearance.trim() || current.negative !== DEFAULT_NEGATIVE;
+  incoming.value = null;
+  if (edited && (current.appearance !== value.appearance || current.negative !== value.negative)) {
+    const o = tags.value.outfits.find(o => o.id === outfitId.value);
+    incoming.value = { ...value, label: `${character.value?.name ?? ''}${o ? ` · ${o.label}` : ''}` };
+    return;
+  }
+  applied.value = value; edit(value);
 }
+function acceptIncoming() { const v = incoming.value; if (!v) return; incoming.value = null; applied.value = { appearance: v.appearance, negative: v.negative }; edit(applied.value); }
+// Keeping the edits: they stay "manual" relative to the new TAG, so the next switch asks again.
+function keepEdits() { const v = incoming.value; if (!v) return; incoming.value = null; applied.value = { appearance: v.appearance, negative: v.negative }; }
 function chooseOutfit(id: string) { outfitId.value = id; applyTags(); }
 
 const outfit = computed(() => tags.value?.outfits.find(o => o.id === outfitId.value) ?? null);
@@ -96,6 +112,10 @@ function reroll() {
       </div>
       <div class="fld">
         <label for="spriteAppearance">固定外观（共同 TAG + 服装）</label>
+        <div v-if="incoming" class="sprites-incoming" role="alertdialog" aria-label="DNA 已手改">
+          <p>外观或负面词已手改。切换到「{{ incoming.label }}」会用新 TAG 覆盖这些修改。</p>
+          <div class="sprites-inline"><button class="btn btn-sm" type="button" @click="acceptIncoming">用新 TAG 覆盖</button><button class="btn btn-sm btn-quiet" type="button" @click="keepEdits">保留手改</button></div>
+        </div>
         <textarea id="spriteAppearance" rows="3" :value="dna.appearance" @input="edit({ appearance: ($event.target as HTMLTextAreaElement).value })"></textarea>
       </div>
       <div class="fld">
@@ -116,7 +136,7 @@ function reroll() {
       </div>
       <p class="hint">模型、采样与步数沿用 IMAGE 当前画板：{{ view.model?.name ?? '未配置' }}。</p>
       <section class="sprites-variant" aria-label="差分模式">
-        <h2>差分模式（下一期）</h2>
+        <h2>差分模式</h2>
         <p v-if="variant" role="status"><b>{{ variant.name }}</b> · {{ variant.detail }}</p>
         <p v-else class="hint" role="status">{{ state.variantError || '正在读取连接能力…' }}</p>
       </section>
@@ -130,7 +150,7 @@ function reroll() {
       </div>
       <p v-if="state.error" class="hint warn" role="alert">{{ state.error }}</p>
       <figure class="sprites-figure" :class="{ empty: !result }">
-        <img v-if="result" :src="result.url" :width="result.width" :height="result.height" :alt="`${result.character.name} 底图`" />
+        <img v-if="result" :src="result.picture.url" :width="result.picture.width" :height="result.picture.height" :alt="`${result.character.name} 底图`" />
         <figcaption v-if="result">{{ result.character.name }}<template v-if="result.outfit"> · {{ result.outfit.label }}</template> · 种子 {{ result.seed }}<template v-if="result.attempt"> （DNA {{ result.dna.seed }}，第 {{ result.attempt }} 次重画）</template> · {{ result.modelName }}</figcaption>
         <p v-else class="hint">选择角色后点「画底图」。重画时种子按次数偏移（DNA 种子 + 次数 × 7919），下一次为 {{ variantSeed(dna.seed, 1) }}。</p>
       </figure>
@@ -147,8 +167,10 @@ function reroll() {
           <button v-else class="btn btn-sm" type="button" :disabled="state.writing || !!writeIssue || !!batchIssue" @click="sprites.write(batch)">写入批次</button>
         </div>
         <p v-if="state.writeError" class="hint warn" role="alert">{{ state.writeError }}</p>
+        <p v-if="result?.writeError" class="hint warn" role="alert">{{ result.writeError }}</p>
       </section>
     </section>
+    <SpriteReview class="sprites-review" :batch="batch" />
   </main>
 </template>
 
@@ -173,5 +195,8 @@ function reroll() {
 .sprites-figure figcaption { font-size: var(--fz-xs); color: var(--fg-3); }
 .sprites-batch { display: grid; gap: var(--sp-2); }
 .sprites-batch .hint { margin: 0; }
+.sprites-review { grid-column: 1 / -1; }
+.sprites-incoming { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--r2); }
+.sprites-incoming p { margin: 0; font-size: var(--fz-xs); }
 @media (max-width: 860px) { .sprites-main { grid-template-columns: 1fr; } }
 </style>
