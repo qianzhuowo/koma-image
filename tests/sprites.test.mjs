@@ -53,7 +53,7 @@ test('batch directories default to date-time, accept renames and stay inside ass
 test('difference mode follows the connection catalog: emotion tool, then img2img, then seed', () => {
   const model = (connection, extra) => ({ connection, provider: 'novelai', operations: ['generate'], tools: [], ...extra });
   const official = model('nai', { profileId: 'nai-official-v1', operations: ['generate', 'edit'], tools: ['img2img', 'upscale', 'director'] });
-  // NAI 兼容代理: generate-image and img2img only; /ai/augment-image is 404.
+  // A NovelAI-compatible proxy: generate-image and img2img only; /ai/augment-image is 404.
   const img2img = model('gw', { profileId: 'koma-standard-v1', operations: ['generate', 'edit'], tools: ['img2img'] });
   const plain = model('plain', { profileId: 'koma-standard-v1' });
   const models = [official, img2img, plain];

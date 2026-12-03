@@ -14,3 +14,10 @@ playwright-report/
 /key.txt
 /config/api-key.txt
 .DS_Store
+*.tsbuildinfo
+.vite/
+.vscode/
+.idea/
+Thumbs.db
+blob-report/
+.playwright/
