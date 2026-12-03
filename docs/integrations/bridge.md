@@ -68,7 +68,7 @@ SKILL 只维护任务选路、原稿拆解与角色五要素、画板改词原�
 
 ### 历史目录
 
-ASK 非空会话（H2 已实现）与 IMAGE 生成记录（H3 待做）自动写入当前企划的 `history/`。
+ASK 非空会话（H2）与 IMAGE 生成记录（H3）自动写入当前企划的 `history/`。两者共用 `history/index-file.ts`（索引各小节读改写）与 `history/queue.ts`（待写队列：排队、补写、单写入、失败 3 秒重试且只提示一次）。
 
 - **写入目标**：Bridge 的 `historyRoot()`（响应式 `historyTarget`）返回 `{ projectId, source, label, issue }`：`source` 为 `project`／`folder`／`browser`，`issue` 为空时可写，把 `projectId` 交给 `writeProjectFiles` 即可，与其他企划写入同一条路径、同一份白名单。
 - **挂载了企划**：历史写到该企划，挂载状态说了算。只读、临时只读浏览、权限待授予、被其他标签页占用或连接出错时 `projectId` 为空，`issue` 以「历史不写盘：」开头写明原因，企划集的只读条也标出「历史不写盘」；此时不改写到默认企划。
@@ -81,10 +81,16 @@ ASK 非空会话（H2 已实现）与 IMAGE 生成记录（H3 待做）自动写
 
 - 只有 Koma 写入 `history/`：白名单只放行 `history/index.json` 与 `history/ask/`、`history/images/` 下最多两层子目录内的 `.json` 和图片（`.png`／`.webp`／`.jpg`／`.jpeg`／`.gif`／`.avif`／`.bmp`／`.heic`／`.heif`）以及 `.bin` 附件，凭据类文件名照旧拒绝。
 - **ASK 会话文件**：`history/ask/<会话id>.json` 是一份 `SavedConversation`（与 IndexedDB 收藏同一结构，`schema: "koma.ask.conversation.v1"`，另记 `updatedAt` 与 `connection: { name, model }`）；其中每个 Blob 换成 `{ "$blob": "<sha256>.<ext>", "type" }`，原件写在 `history/ask/<会话id>/<sha256>.<ext>`，同一内容只写一次。编码与队列在 `ask/history-files.ts`。
-- **索引**：`history/index.json` 为 `{ schema: "koma.history.index.v1", ask: [{ id, title, createdAt, updatedAt, messages, connection, model, fork }] }`，按更新时间倒序；每次写会话时在同一批里读改写，保留其他小节（H3 的 images）。索引缺失或损坏时扫描 `history/ask/*.json` 重建。
+- **索引**：`history/index.json` 为 `{ schema: "koma.history.index.v1", ask: [{ id, title, createdAt, updatedAt, messages, connection, model, fork }] }`，按更新时间倒序；每次写会话时在同一批里读改写，保留其他小节（images）。每条另记 `images`：会话实际用到的 `#h` 记录 id（见下方容量）。ask 小节缺失或索引损坏时扫描 `history/ask/*.json` 重建（重建只替换本小节，文件仍可解析时保留其他小节）。
 - **整份替换与删除走同一条 `writeProjectFiles`**：历史文件用 `replace: true`；每个文件经 `createWritable()` 写入，交换文件只在 `close()` 时替换目标，失败或中止都不留半个文件；整批失败时删除本批新建的文件、恢复被替换的文件。`{ path, remove: true }` 的批次只能删历史文件或一个记录目录 `history/ask|images/<名>`，不能与写入混在同一批；删除会话时先删 `<id>.json` 与 `<id>/`，再更新索引。
 - **读取**：Bridge 经 `ask.connectHistory` 把同一冻结会话的 `read`／`list`（只限 `history/`）交给 ASK；H4 侧栏也读 `historyRoot` 与这份索引。
 - **不可写时**：`issue` 非空时会话留在内存待写，会话下拉显示原因，并在有待写会话时加「关闭本页会丢失未写入的历史（N 个会话）」；目标变为可写（拿到锁、换目标）后自动补写，写失败 3 秒后重试。
+- **IMAGE 记录**（H3，`services/image-history.ts`）：每张生成成功的图（含批量对比图）一条记录，放在 `history/images/<YYYYMMDD>/`（本地日期）：`<id>.<ext>` 为收到的原图 Blob 原样写入（不重新编码，NAI PNG 元数据保留），`<id>.thumb.webp` 为缩略图，`<id>.json` 为配方 `koma.history.image.v1`：`{ id, createdAt, entity_key, lineage, size, ms, quote, params, connection: { name, model }, original: { file, type, bytes }, thumb, references: [{ kind, assetId, file }] }`。`params` 是生成参数原样（提示词、负面、模型、采样、种子、尺寸、角色、参考图设置），只去掉路由信息 `via`（连接 id／上游 id）。启用的 Vibe／Precise 参考图原件按内容写在 `history/images/refs/<sha256>.<ext>`，同一内容只写一次，只有编码没有原图的 Vibe 记 `file: null`。
+- **images 小节**：`[{ id, createdAt, day, width, height, file, type, thumb, prompt（前 140 字）, favorite, bytes: { original, thumb, recipe } }]`，按时间倒序；收藏切换只改这一行。小节缺失或损坏时扫描 `history/images/<日期>/*.json` 重建（收藏标记重建为 false，下次切换收藏时更新）。
+- **IMAGE 写入**：生成后入队，300ms 后在后台写（原图、缩略图、配方、refs 与索引同一批）；写完之前该记录的原图不被分层释放。不可写时留在内存，目标可写后补写；IMAGE 离开确认只在仍有未写入且未收藏的记录（或生成中）时出现，可写盘时生成完不再弹。用户删除／清空历史同时删对应文件与索引行。
+- **启动恢复**：第一个可写目标读完索引后，读回最新 200 条记录（配方 + 缩略图；无缩略图时读原图）并入历史；随后按「最近原图」张数（默认 35）与仍被引用的记录从文件读回原图，其余只显示缩略图，点开时再读原图。之后切换企划不再并入另一企划的记录（浏览放 H4）。ASK 会话引用而不在这 200 条里的 `#h` 记录按需读回。
+- **容量**（设置 → 通用 →「生图历史容量上限」，默认不限；可选 2／5／10 GB，或原图保留 30／90／365 天）：每次写入后与改设置时检查。按大小：按时间从旧到新，先删未保护记录的原图（留缩略图与配方，索引 `file: null`）；仍超出且受保护记录本身未超出上限时，再从旧到新删整条（原图、缩略图、配方、索引行）。按天数：只删超期未保护记录的原图，不删整条。**保护**：收藏的、当前显示或被演进／草稿／交接租用的、本页打开的 ASK 会话用到的，以及 `history/ask/` 里任一会话用到的记录。「用到」= 会话的提问、锚点、回答文字、选图、回溯节点与轮次视图目标里出现的图片编号，经该轮 `pictureRefs` 解析到 page 作用域的记录 id（`history/references.ts`）；`pictureRefs` 整表和标签表不算。索引里没有 `images` 列表的旧会话在清理时读文件现算。`refs/` 不清理。
+- **ASK `#h`**：`pictureRefs` 里 page 作用域的 `#h` 引用记 `record_id` 与 `entity_key`；刷新后旧页的 page 作用域引用，只要记录在当前目标的 `history/images/` 里且 entity_key 一致就有效，会话里的生成图可显示、可再次使用（原图按需读回）。
 - 历史文件不写 URL、Key、凭据引用和「自由创作」开关，连接只记显示名与模型名。
 - 资料扫描器不进入 `history/`，ASK 的企划资料读取工具（`list_refs`／`read_ref`）也不读它；历史另由历史界面读取。
 - 不做旧数据自动迁移：已有收藏保持在本机 `koma-ask`／收藏库原位，提供手动「另存到企划」。

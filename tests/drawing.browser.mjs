@@ -305,7 +305,8 @@ test("[core] M4 complete draw, original controls, strict native wire, favorite p
     );
     await p.reload();
     await p.waitForSelector(".home-fav");
-    assert.equal(await p.locator("#historyTab b").textContent(), "0");
+    // H3: the two generated records were written to history/images/ and come back after the reload.
+    await p.waitForFunction(() => document.querySelector("#historyTab b")?.textContent === "2");
     assert.equal(await p.locator("#favoritesTab b").textContent(), "1");
     await p.locator(".home-fav").click();
     assert.equal(

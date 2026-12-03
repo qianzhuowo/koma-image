@@ -87,9 +87,13 @@ test('favorite and current-view leases keep originals, last release downgrades, 
     await f.page.evaluate(()=>drawing.toggleFavorite());
     assert.ok(await f.page.evaluate(id=>!!drawing.original(id),first),'viewed original remains usable while on stage');
     await f.page.evaluate(id=>drawing.show(drawing.snapshot().history.find(r=>r.id===id)),second);
+    // H3: a record waiting for its first write keeps its original until it is in history/images/.
+    await f.page.waitForFunction(()=>drawing.historyPending.value===0);
     assert.equal(await f.page.evaluate(id=>!!drawing.original(id),first),false);
     await f.page.evaluate(id=>drawing.show(drawing.snapshot().history.find(r=>r.id===id)),first);
-    assert.equal(await f.page.locator('#saveBtn').isDisabled(),true);
+    // H3: opening a released record reads its original back from history/images/.
+    await f.page.waitForFunction(id=>!!drawing.original(id),first);
+    assert.equal(await f.page.locator('#saveBtn').isEnabled(),true);
     await f.page.getByRole('button',{name:'撤销',exact:true}).click();
     await f.page.waitForFunction(id=>!!drawing.original(id),first);
     assert.equal(await f.page.locator('#saveBtn').isEnabled(),true,'restored original replaces the currently viewed thumbnail');

@@ -30,6 +30,7 @@ import type { MetadataCache } from "./project/scan.ts";
 import { emptyRefs } from "../ask/reference-source.ts";
 import { createDefaultProject, historyRoot } from "./default-project.ts";
 import { isDesktop } from "../desktop/fetch.ts";
+import type { HistoryPort } from "../history/queue.ts";
 import { desktopWorkdir } from "../desktop/workdir.ts";
 
 type DirectoryReader = { id: string; root: FileSystemDirectoryHandle; signal: AbortSignal; abort: AbortController };
@@ -440,9 +441,10 @@ function writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
     while (busy.value) await idle();
     return writeProjectFiles(projectId, files);
   }
-  const disconnectHistory = ask.connectHistory({ target: history, write: writeHistory,
+  const historyPort: HistoryPort = { target: history, write: writeHistory,
     read: (projectId, path) => { try { return historySession(projectId, path).driver.snapshot(path); } catch (e) { return Promise.reject(e); } },
-    list: (projectId, path) => { try { return historySession(projectId, path).driver.list(path); } catch (e) { return Promise.reject(e); } } });
+    list: (projectId, path, folders) => { try { return historySession(projectId, path).driver.list(path, folders); } catch (e) { return Promise.reject(e); } } };
+  const disconnectHistory = ask.connectHistory(historyPort), disconnectImages = drawing.connectHistory(historyPort);
   const stopNotice = watch(() => fallback.state.value.notice, notice => {
     if (!notice || notice === lastNotice) return;
     lastNotice = notice;
@@ -566,7 +568,7 @@ function writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
     }); },
     exportState() { return operation(async () => { await restored; const { state } = capture(); download(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }), "state.live.json"); }); },
     exportProtocol() { download(new Blob([protocolDocument()], { type: "text/markdown" }), "PROTOCOL.md"); },
-    async dispose() { disposed = true; cancelLookup.value?.(); disconnectFiles(); disconnectHistory(); disconnectSlates?.(); disconnectRefs(); unsubscribe(); stops.forEach(stop => stop()); unregister(); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("focus", visibility); await restored; stopNotice(); await stop(); await fallback.dispose(); await receiving; await flush(); snapshots.clear(); },
+    async dispose() { disposed = true; cancelLookup.value?.(); disconnectFiles(); disconnectHistory(); disconnectImages(); disconnectSlates?.(); disconnectRefs(); unsubscribe(); stops.forEach(stop => stop()); unregister(); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("focus", visibility); await restored; stopNotice(); await stop(); await fallback.dispose(); await receiving; await flush(); snapshots.clear(); },
   };
 }
 export type Bridge = ReturnType<typeof createBridge>;

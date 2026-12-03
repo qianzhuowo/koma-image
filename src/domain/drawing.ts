@@ -31,6 +31,8 @@ export const DEFAULTS = {
   transparentBg: false,
   historyLimit: DEFAULT_HISTORY_LIMIT,
   editorHistoryLimit: DEFAULT_HISTORY_LIMIT,
+  /** IMAGE history on disk: see HISTORY_CAPACITIES. */
+  historyCapacity: "unlimited" as import("./image-history.ts").HistoryCapacity,
   tagSuggest: true,
   naiReferences: emptyReferences(),
   characters: [] as Character[],

@@ -377,7 +377,7 @@ async function preview(item: HistoryRecord, e: Event) {
         }}</span
         ><span>{{
           image.library === "history"
-            ? "刷新页面后清空"
+            ? "生成的图会自动保存到企划 history/images/"
             : view.favoritesError
               ? "再次点击收藏重试"
               : "点图片下方的星标即可收藏"

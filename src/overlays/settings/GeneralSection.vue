@@ -7,6 +7,7 @@ import type { ThemeChoice } from "../../app/theme";
 import { message, useUi } from "../../app/ui";
 import AppIcon from "../../shared/AppIcon.vue";
 import RepoLink from "../../shared/RepoLink.vue";
+import { HISTORY_CAPACITIES, readHistoryCapacity } from "../../domain/image-history";
 defineProps<{ version: string; unread: boolean }>();
 defineEmits<{ updates: [] }>();
 const { drawing, view } = useDrawing();
@@ -15,6 +16,9 @@ const { canvas } = useAskPresentation();
 const form = computed(() => view.value.form);
 function setTheme(choice: ThemeChoice) {
   theme.set(choice).catch((error: unknown) => ui.toast(message(error), "err"));
+}
+function setCapacity(event: Event) {
+  void drawing.patch({ historyCapacity: readHistoryCapacity((event.target as HTMLSelectElement).value) });
 }
 function change(
   key: "tagSuggest" | "historyLimit" | "editorHistoryLimit",
@@ -84,7 +88,7 @@ function change(
       <div class="s-row">
         <div>
           <b><label for="historyLimit">最近原图</label></b>
-          <p>更早历史保留缩略图和配方，演进／收藏引用保留原图；刷新后历史清空</p>
+          <p>内存里保留原图的张数；更早的只留缩略图，点开时从企划 history/images/ 读回原图</p>
         </div>
         <div class="s-ctl">
           <div class="fld-inline history-limit" title="填 0 不限数量">
@@ -101,6 +105,17 @@ function change(
             />
             <span>张</span>
           </div>
+        </div>
+      </div>
+      <div class="s-row">
+        <div>
+          <b><label for="historyCapacity">生图历史容量上限</label></b>
+          <p>超出时先删未收藏、未被 ASK 引用的旧原图（留缩略图与配方），再删整条</p>
+        </div>
+        <div class="s-ctl">
+          <select id="historyCapacity" class="history-capacity" :value="form.historyCapacity" @change="setCapacity">
+            <option v-for="(item, key) in HISTORY_CAPACITIES" :key="key" :value="key">{{ item.label }}</option>
+          </select>
         </div>
       </div>
       <div class="s-row">

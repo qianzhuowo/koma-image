@@ -131,12 +131,12 @@ try {
   const native = await page.evaluate(async () => {
     const invoke = window.__TAURI_INTERNALS__.invoke, out = {};
     const write = (path, text) => invoke("workdir_write", new TextEncoder().encode(text), { headers: { "x-koma-path": encodeURIComponent(path) } });
-    for (let i = 0; i < 80; i++) { out.held = await invoke("workdir_list", { path: "history" }).then(() => "ok", (e) => String(e)); if (out.held === "ok") break; await new Promise((r) => setTimeout(r, 100)); }
+    for (let i = 0; i < 80; i++) { out.held = await invoke("workdir_list", { path: "history", folders: false }).then(() => "ok", (e) => String(e)); if (out.held === "ok") break; await new Promise((r) => setTimeout(r, 100)); }
     out.state = await invoke("workdir_state");
     await write("history/ask/图 probe.json", '{"v":1}');
     await write("history/ask/图 probe.json", '{"v":2}');
     out.read = await invoke("workdir_read", { path: "history/ask/图 probe.json", limit: 1000 });
-    out.list = await invoke("workdir_list", { path: "history/ask" });
+    out.list = await invoke("workdir_list", { path: "history/ask", folders: false });
     out.escape = await invoke("workdir_read", { path: "../outside.json", limit: 1000 }).then(() => "read", (e) => String(e));
     await invoke("workdir_remove", { path: "history/ask", recursive: true });
     out.removed = await invoke("workdir_kind", { path: "history/ask" });

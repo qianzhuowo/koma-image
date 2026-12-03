@@ -1,5 +1,7 @@
 import { naiQuoteKey } from "./nai-awareness.ts";
-import { releaseHistoryOriginals } from '../domain/image-history.ts';
+import { readHistoryCapacity, releaseHistoryOriginals } from '../domain/image-history.ts';
+import { createImageHistory } from './image-history.ts';
+import type { HistoryPort } from '../history/queue.ts';
 import { hasOriginal } from '../domain/drawing.ts';
 import type { HistoryRecord } from '../domain/drawing.ts';
 import { imageEntity } from "../domain/image-identity.ts";
@@ -70,6 +72,7 @@ export function createDrawing(
   form.naiReferences = readReferences(form.naiReferences);
   form.historyLimit = readHistoryLimit(form.historyLimit);
   form.editorHistoryLimit = readHistoryLimit(form.editorHistoryLimit);
+  form.historyCapacity = readHistoryCapacity(form.historyCapacity);
   let models: CatalogModel[] = [],
     samplers = [DEFAULTS.sampler],
     model: CatalogModel | undefined;
@@ -117,6 +120,65 @@ export function createDrawing(
   const referenceModels = new Set<string>();
   const availableReferences = () => referenceModels.has(form.model) ? referenceKinds(form.model) : [];
   const connectionSamplers = new Map<string, string[]>();
+  const recalled = new Set<string>();
+  let askReferenced: ReadonlySet<string> = new Set();
+  const keptIds = () => new Set([...askReferenced, ...favorites.map(r => r.id), ...[...historyOwners.values()].flatMap(ids => [...ids]), ...(current ? [current.id] : [])]);
+  // Generated records go to the project's history/images/ (see image-history.ts); the queue writes them in the
+  // background, one at a time, and the first writable target gives back the newest records after a reload.
+  const imageHistory = createImageHistory({
+    entry(id) {
+      const record = history.find(r => r.id === id) ?? (current?.id === id ? current : null);
+      return record ? { record, favorite: favorites.some(f => f.id === id) } : null;
+    },
+    connection(record) {
+      const via = object(record.params.via), connection = imageConnections(services.connections.configuration).find(c => c.id === via.connection);
+      return { name: connection?.name ?? "", model: String(record.params.modelName || record.params.model || "") };
+    },
+    reference: async id => services.references.source(id),
+    capacity: () => readHistoryCapacity(form.historyCapacity),
+    protectedIds: keptIds,
+    restored: restoreHistory,
+    evicted({ records }) {
+      const gone = new Set(records.filter(id => current?.id !== id && !favorites.some(f => f.id === id)));
+      if (!gone.size) return;
+      history = history.filter(r => !gone.has(r.id));
+      for (const listener of removalListeners) listener([...gone]);
+      prune(); emit();
+    },
+    // The written record leaves the queue right after this; trim then may release its original.
+    written: () => queueMicrotask(() => { if (!disposed && trim()) emit(); }),
+    failed: error => notify(`生图历史写入失败，稍后重试：${message(error)}`, "err"),
+  });
+  function restoreHistory(records: readonly HistoryRecord[]) {
+    const known = new Set(history.map(r => r.id)), added = records.filter(r => !known.has(r.id));
+    if (!added.length) return;
+    history = [...history, ...added].sort((a, b) => b.createdAt - a.createdAt);
+    trim(); emit();
+    void warmOriginals();
+  }
+  /** Originals the layering keeps in memory (the newest historyLimit, and leased ones) come back from disk. */
+  async function warmOriginals() {
+    const kept = keptIds(), limit = form.historyLimit;
+    for (const r of history.filter((r, i) => !r.blob && (!limit || i < limit || kept.has(r.id)))) {
+      if (disposed) return;
+      await loadOriginal(r.id).catch(() => {});
+    }
+  }
+  /** A released original read back from history/images/; null when the file is not there. */
+  async function loadOriginal(id: string): Promise<ImageRecord | null> {
+    const found = original(id);
+    if (found) return found;
+    const blob = await imageHistory.original(id);
+    const record = history.find(r => r.id === id);
+    if (!blob || !record || disposed) return original(id) ?? null;
+    if (record.blob) return record as ImageRecord;
+    const { originalMime: _mime, ...metadata } = record;
+    const loaded: ImageRecord = { ...metadata, blob, thumbBlob: record.thumbBlob ?? null };
+    history = history.map(r => r.id === id ? loaded : r);
+    if (current?.id === id) { current = loaded; if (state === "done") describe(loaded); }
+    trim(); emit();
+    return loaded;
+  }
   let catalogFingerprint = "",
     catalogQueued = false,
     catalogNotice: number | undefined;
@@ -170,6 +232,8 @@ export function createDrawing(
   function trim() {
     const protectedIds = new Set([...favorites.map(r => r.id), ...[...historyOwners.values()].flatMap(ids => [...ids])]);
     if (current?.blob) protectedIds.add(current.id);
+    // A record waiting to be written keeps its original until it is on disk.
+    for (const r of history) if (imageHistory.unwritten(r.id)) protectedIds.add(r.id);
     const saved = new Map(favorites.map(r => [r.id, r]));
     const available = history.map(r => !r.blob && saved.has(r.id) ? saved.get(r.id)! : r);
     const next = releaseHistoryOriginals(available, form.historyLimit, protectedIds);
@@ -189,7 +253,7 @@ export function createDrawing(
       `${item.size.width}×${item.size.height}`,
       item.params.seed != null ? `seed ${item.params.seed}` : "",
       Number.isFinite(item.ms) ? `${(item.ms! / 1000).toFixed(1)}s` : "",
-      !item.blob ? '仅缩略图 · 完整配方已保留' : '',
+      !item.blob ? (imageHistory.saved(item.id) ? '正在读取原图…' : '仅缩略图 · 完整配方已保留') : '',
     ]
       .filter(Boolean)
       .join("  ·  ");
@@ -202,6 +266,7 @@ export function createDrawing(
     describe(item);
     trim();
     emit();
+    if (!item.blob && imageHistory.saved(item.id)) void loadOriginal(item.id).then(r => { if (!r && current?.id === item.id) { subtitle = subtitle.replace('正在读取原图…', '原图文件已不在，仅缩略图与配方'); emit(); } });
   }
   function live() {
     browsing = false;
@@ -526,6 +591,7 @@ export function createDrawing(
       (a, b) => b.favoritedAt - a.favoritedAt || b.createdAt - a.createdAt,
     );
     channel?.postMessage({ type: "favorites-changed" });
+    if (history.some(r => r.id === record.id)) imageHistory.mark(record.id);
     trim();
     emit();
   }
@@ -548,6 +614,7 @@ export function createDrawing(
         });
         favorites = favorites.filter((r) => r.id !== item.id);
         channel?.postMessage({ type: "favorites-changed" });
+        if (history.some(r => r.id === item.id)) imageHistory.mark(item.id);
         ui.toast(
           history.some((r) => r.id === item.id)
             ? "已取消收藏"
@@ -572,8 +639,9 @@ export function createDrawing(
           },
         );
       } else {
-        if (!hasOriginal(item)) throw new Error('原图已释放，仅保留缩略图和配方，无法收藏原图');
-        await saveFavorite(item);
+        const full = hasOriginal(item) ? item : await loadOriginal(item.id);
+        if (!full) throw new Error('原图已释放，仅保留缩略图和配方，无法收藏原图');
+        await saveFavorite(full);
         notify("已收藏", "ok");
       }
     } catch (e) {
@@ -594,7 +662,9 @@ export function createDrawing(
     form = { ...form, ...values };
     form.historyLimit = readHistoryLimit(form.historyLimit);
     form.editorHistoryLimit = readHistoryLimit(form.editorHistoryLimit);
+    form.historyCapacity = readHistoryCapacity(form.historyCapacity);
     trim();
+    if (values.historyCapacity !== undefined && imageHistory.target.value?.projectId) void imageHistory.enforce().catch(e => notify(`生图历史清理失败：${message(e)}`, "err"));
     if (values.model !== undefined) bindModel();
     else scheduleQuote();
     emit();
@@ -634,6 +704,7 @@ export function createDrawing(
       quote: quoteValue,
     };
     history = [record, ...history];
+    imageHistory.mark(record.id);
     trim();
     emit();
     for (const listener of imageListeners) listener(record);
@@ -899,6 +970,7 @@ export function createDrawing(
       next.seed = String(next.seed ?? "");
       next.historyLimit = readHistoryLimit(next.historyLimit);
       next.editorHistoryLimit = readHistoryLimit(next.editorHistoryLimit);
+      next.historyCapacity = readHistoryCapacity(next.historyCapacity);
       if (!sameValue(next, form) || !sameValue(nextBoards, boards)) {
         const changed = next.model !== form.model || nextBoards.activeId !== boards.activeId;
         if (changed && pending) { browsing = true; state = current ? "done" : "empty"; }
@@ -962,6 +1034,7 @@ export function createDrawing(
     retainHistory(owner: string, ids: ReadonlySet<string>) {
       if (ids.size) historyOwners.set(owner, new Set(ids)); else historyOwners.delete(owner);
       if (trim()) emit();
+      if (history.some(r => !r.blob && ids.has(r.id) && imageHistory.saved(r.id))) void warmOriginals();
     },
     snapshot: () => ({
       form,
@@ -1130,6 +1203,7 @@ export function createDrawing(
     toggleFavorite,
     remove(id: string) {
       history = history.filter((r) => r.id !== id);
+      void imageHistory.remove([id]).catch(e => notify(`历史文件未删除：${message(e)}`, "err"));
       if (id) for (const listener of removalListeners) listener([id]);
       if (current?.id === id && !favorites.some((r) => r.id === id)) {
         current = null;
@@ -1151,6 +1225,7 @@ export function createDrawing(
         return;
       for (const listener of resetListeners) listener(boards.activeId);
       for (const listener of removalListeners) listener(history.map(r => r.id));
+      void imageHistory.remove(history.map(r => r.id)).catch(e => notify(`历史文件未删除：${message(e)}`, "err"));
       history = [];
       if (!current || !favorites.some((r) => r.id === current!.id)) {
         current = null;
@@ -1162,11 +1237,28 @@ export function createDrawing(
     hasUnsaved: () =>
       busy ||
       favoritePending.size > 0 ||
+      // Records already in history/images/ (or favorited) survive a reload; only the rest would be lost.
       [...history, ...(current ? [current] : [])].some(
-        (r) => !favorites.some((f) => f.id === r.id),
+        (r) => !favorites.some((f) => f.id === r.id) && !imageHistory.saved(r.id),
       ),
+    /** History files: Bridge hands over the history target (see image-history.ts). */
+    connectHistory: (port: HistoryPort) => imageHistory.connect(port),
+    historyPending: imageHistory.pending,
+    historyTarget: imageHistory.target,
+    /** In history/images/ of the current target. */
+    historySaved: (id: string) => imageHistory.saved(id),
+    /** Read back records this page does not hold (older #h of a restored ASK conversation). */
+    /** Records open ASK conversations refer to: never removed by capacity cleanup (originals are not leased). */
+    referenceHistory(ids: ReadonlySet<string>) { askReferenced = new Set(ids); },
+    recallHistory(ids: readonly string[]) {
+      const wanted = ids.filter(id => !recalled.has(id) && !history.some(r => r.id === id) && imageHistory.rows.value.some(r => r.id === id));
+      wanted.forEach(id => recalled.add(id));
+      return imageHistory.recall(wanted);
+    },
+    loadOriginal,
     dispose() {
       disposed = true;
+      imageHistory.dispose();
       taskAbort?.abort();
       refreshAbort?.abort();
       if (catalogNotice !== undefined) ui.dismissNotice(catalogNotice);

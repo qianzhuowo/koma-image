@@ -58,6 +58,8 @@ export function createNaiReferences(databases: () => Databases, data: DataLease)
       const url = urls.get(id); if (url) { URL.revokeObjectURL(url); urls.delete(id); }
     } },
     original: (id: string) => !!assets.get(id)?.blob,
+    /** The stored source image of an asset (its id is the content sha256); null for encoding-only Vibes. */
+    source: (id: string) => assets.get(id)?.blob ?? null,
     pending: (r: NaiReference, model: string) => !encodings.has(encodingKey(model,r.assetId,r.information)),
     /** Synchronous cache read for ASK. Never loads storage or starts encoding. */
     cachedCost(config: import("../domain/nai-references.ts").NaiReferences, model: string): number | undefined {

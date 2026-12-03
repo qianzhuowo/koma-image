@@ -246,12 +246,12 @@ pub fn workdir_remove(app: AppHandle, window: WebviewWindow, workdir: tauri::Sta
     match result { Ok(()) => Ok(()), Err(e) if not_found(&e) => Ok(()), Err(e) => Err(e.to_string()) }
 }
 
-/// Names of the files directly inside a folder; a missing folder lists nothing.
+/// Names directly inside a folder: its files, or its folders with `folders`; a missing folder lists nothing.
 #[tauri::command]
-pub fn workdir_list(app: AppHandle, window: WebviewWindow, workdir: tauri::State<Workdir>, path: String) -> Result<Vec<String>, String> {
+pub fn workdir_list(app: AppHandle, window: WebviewWindow, workdir: tauri::State<Workdir>, path: String, folders: bool) -> Result<Vec<String>, String> {
     let dir = resolve(&workdir.held(&app, window.label())?, &path)?;
     let entries = match fs::read_dir(&dir) { Ok(e) => e, Err(e) if not_found(&e) => return Ok(vec![]), Err(e) => return Err(e.to_string()) };
-    let mut names: Vec<String> = entries.filter_map(|e| e.ok()).filter(|e| e.file_type().map_or(false, |t| t.is_file()))
+    let mut names: Vec<String> = entries.filter_map(|e| e.ok()).filter(|e| e.file_type().map_or(false, |t| if folders { t.is_dir() } else { t.is_file() }))
         .map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     names.sort();
     Ok(names)

@@ -43,7 +43,7 @@ export function nativeDriver(invoke: WorkdirInvoke): ProjectDriver {
       try { return new Blob([await invoke<ArrayBuffer>("workdir_bytes", { path })]); }
       catch (e) { if (missing(e)) return null; throw failure(e); }
     },
-    async list(path) { safePath(path); return call<string[]>("workdir_list", { path }); },
+    async list(path, folders = false) { safePath(path); return call<string[]>("workdir_list", { path, folders }); },
     async write(path, value, signal) {
       safePath(path);
       signal.throwIfAborted();

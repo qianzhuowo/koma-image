@@ -87,7 +87,7 @@ import type { NamingContent, NamingTarget } from "./naming.ts";
 import { namingPromptVersion } from "./prompts/naming.ts";
 import { ASK_CONVERSATION_SCHEMA, createAskFavorites, restoreSavedSession } from "./favorites.ts";
 import { createConversationHistory } from "./history-files.ts";
-import type { HistoryPort } from "./history-files.ts";
+import type { HistoryPort } from "../history/queue.ts";
 import type { SavedConversation } from "./favorites.ts";
 import type { Writer } from "../services/data-lease.ts";
 import type { RefSource, RefFile } from "./reference-source.ts";
@@ -743,6 +743,9 @@ export function createAsk(deps: {
   function syncPictureResources() {
     if (disposed) return;
     const wanted = referencedPictureIds();
+    // #h pictures of open conversations are safe from capacity cleanup, and older ones come back from history/images/.
+    drawing.referenceHistory(wanted);
+    void drawing.recallHistory([...wanted]).catch(() => {});
     drawing.retainHistory('evolution', new Set(retrospects.records.value.flatMap(r => r.value.nodes.flatMap(n => n.image_ids.flatMap(tag => r.pictureRefs[tag] ? [r.pictureRefs[tag].record_id] : [])))));
     const drafts = conversations.list().flatMap(c => [...c.externalQueue, ...((c === conversations.current ? draft.value : c.draft) ? [(c === conversations.current ? draft.value : c.draft)!] : [])]).filter(r => r.status === 'pending');
     drawing.retainHistory('drafts', new Set(drafts.flatMap(r => [...r.draft.editHandoff ? [r.draft.editHandoff.image.ref] : [], ...r.draft.steps.flatMap(s => s.kind === 'edit_references' ? s.items.map(i=>i.image.ref) : s.kind === 'chat_handoff' ? s.images.map(i => i.ref) : s.kind === 'slate_edit' ? s.change.bindings.map(b => b.ref) : [])])));
@@ -757,7 +760,8 @@ export function createAsk(deps: {
     const ref = refs[label];
     if (!ref) return null;
     const scope = ref.scope;
-    const scopeValid = scope.kind === "page" ? scope.id===pageScope : scope.kind === "favorites" ? scope.id===drawing.favoritesScopeId : scope.kind === "ask" ? scope.id===activeScope.id : scope.id===chat.snapshot().current.id;
+    // A #h of an earlier page stays valid while its record is in this project's history/images/.
+    const scopeValid = scope.kind === "page" ? scope.id===pageScope || drawing.historySaved(ref.record_id) : scope.kind === "favorites" ? scope.id===drawing.favoritesScopeId : scope.kind === "ask" ? scope.id===activeScope.id : scope.id===chat.snapshot().current.id;
     if (scope.kind==="chat" && scope.turn_id && scope.version_id && scope.asset_id) {
       const c = chat.snapshot().conversations.find(c=>c.id===scope.id), t=c?.turns.find(t=>t.id===scope.turn_id), v=t?.versions.find(v=>v.id===scope.version_id), asset=chat.assets.assets.get(scope.asset_id);
       if (c && t && v?.status==="done" && asset && (v.blocks.some(b=>b.type==="image" && b.assetId===scope.asset_id) || Object.values(v.composites??{}).includes(scope.asset_id)) && (!ref.entity_key || ref.entity_key===`sha256:${asset.id}`)) return {
@@ -972,7 +976,7 @@ export function createAsk(deps: {
       ...(record.session.archive ? {archive:record.session.archive.map(t=>({...t,pictureRefs:restoreRefs(t.pictureRefs)}))} : {}),
     }}, addUsage);
     const legacyRefs: Record<string, PictureRefs[string]> = Object.fromEntries((["history","favorites"] as const).flatMap((kind) => (kind === "favorites" && record.scope.labels.favoriteSeqs ? record.scope.labels.favoriteSeqs : record.scope.labels[kind].map((id,i)=>({id,seq:i+1}))).map(({id:recordId,seq}) => {
-      const tag = `#${kind === "history" ? "h" : "f"}${seq}`, stored = drawing.snapshot().favorites.find(r=>r.id===recordId);
+      const tag = `#${kind === "history" ? "h" : "f"}${seq}`, stored = [...drawing.snapshot().favorites, ...drawing.snapshot().history].find(r=>r.id===recordId);
       return [tag,{tag,record_id:recordId,entity_key:stored?.entity_key ?? "",scope:{kind:kind==="history" ? "page" as const : "favorites" as const,id:`legacy:${record.scope.id}`}}];
     })));
     for (const a of record.attachments) if (a.kind === "image") legacyRefs[a.id] = {tag:a.id,record_id:a.id,entity_key:a.entity_key ?? "",scope:{kind:"ask",id:context.id}};
@@ -2596,7 +2600,8 @@ export function createAsk(deps: {
       locateListeners.clear();
       callLog.clear();
       vision.dispose();
-      for (const owner of ['evolution', 'drafts', 'running', 'draft-undo']) drawing.retainHistory(owner, new Set());
+      drawing.referenceHistory(new Set());
+    for (const owner of ['evolution', 'drafts', 'running', 'draft-undo']) drawing.retainHistory(owner, new Set());
       deps.editor?.retainRecords(new Set());
       for (const context of scopes.values()) context.attachments.dispose();
       scopes.clear();

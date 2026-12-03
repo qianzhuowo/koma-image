@@ -26,7 +26,8 @@ export interface ProjectDriver {
   /** A folder with this name also occupies the path. */
   exists(path: string): Promise<boolean>;
   snapshot(path: string): Promise<Blob | null>;
-  list(path: string): Promise<string[]>;
+  /** Names directly inside a folder: its files, or its folders with `folders`. A missing folder lists nothing. */
+  list(path: string, folders?: boolean): Promise<string[]>;
   write(path: string, value: string | Blob, signal: AbortSignal): Promise<void>;
   remove(path: string, signal: AbortSignal, recursive?: boolean): Promise<void>;
 }
@@ -62,15 +63,14 @@ export function fileDriver(root: FileSystemDirectoryHandle): ProjectDriver {
         return new Blob([await file.arrayBuffer()], { type: file.type });
       } catch (e) { if (e instanceof DOMException && e.name === "NotFoundError") return null; throw e; }
     },
-    /** Names of the files directly inside a folder; a missing folder lists nothing. */
-    async list(path: string) {
+    async list(path: string, folders = false) {
       const parts = safePath(path);
       let directory = root;
       try { for (const part of parts) directory = await directory.getDirectoryHandle(part); }
       catch (e) { if (e instanceof DOMException && e.name === "NotFoundError") return []; throw e; }
       const names: string[] = [];
       for await (const [name, handle] of (directory as FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries())
-        if (handle.kind === "file") names.push(name);
+        if (handle.kind === (folders ? "directory" : "file")) names.push(name);
       return names.sort();
     },
     /** createWritable() writes a swap file that replaces the target only on close(), so an

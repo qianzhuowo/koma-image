@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shallowRef, nextTick } from 'vue';
 import { createConversationHistory, encodeConversation, decodeConversation, parseIndex, indexWith, indexWithout, rebuiltIndex, summaryOf,
-  HistoryIndexError, HISTORY_INDEX, conversationFile, attachmentFolder } from '../src/ask/history-files.ts';
+  conversationFile, attachmentFolder } from '../src/ask/history-files.ts';
+import { HistoryIndexError, HISTORY_INDEX } from '../src/history/index-file.ts';
 import { ASK_CONVERSATION_SCHEMA } from '../src/ask/favorites.ts';
 import { removableProjectPath, writableProjectPath } from '../src/bridge/project/paths.ts';
 
@@ -41,17 +42,29 @@ test('文件不含 URL、Key、凭据、调试正文、Object URL、撤销记录
 
 test('索引读改写保留其他小节、按更新时间排序，损坏时报 HistoryIndexError', () => {
   const a = summaryOf(record('a')), b = { ...summaryOf(record('b')), updatedAt: 5000 };
-  assert.deepEqual(a, { id: 'a', title: '标题', createdAt: 1000, updatedAt: 2000, messages: 1, connection: '我的 Claude', model: 'claude-x', fork: false });
+  assert.deepEqual(a, { id: 'a', title: '标题', createdAt: 1000, updatedAt: 2000, messages: 1, connection: '我的 Claude', model: 'claude-x', fork: false, images: [] });
   let text = indexWith(null, a);
-  text = indexWith(text.replace('"ask"', '"images": [1], "ask"'), b);
-  assert.deepEqual(parseIndex(text).ask.map(s => s.id), ['b', 'a']);
-  assert.deepEqual(parseIndex(text).images, [1]);
+  text = indexWith(text.replace('"ask"', '"images": [{"id":"i"}], "ask"'), b);
+  assert.deepEqual(parseIndex(text).map(s => s.id), ['b', 'a']);
+  assert.deepEqual(JSON.parse(text).images, [{ id: 'i' }], 'the images section is kept');
   text = indexWith(text, { ...a, title: '新', updatedAt: 9000 });
-  assert.deepEqual(parseIndex(text).ask.map(s => s.title), ['新', '标题']);
-  assert.deepEqual(parseIndex(indexWithout(text, 'a')).ask.map(s => s.id), ['b']);
+  assert.deepEqual(parseIndex(text).map(s => s.title), ['新', '标题']);
+  assert.deepEqual(parseIndex(indexWithout(text, 'a')).map(s => s.id), ['b']);
   assert.throws(() => parseIndex('{"schema":'), HistoryIndexError);
   assert.throws(() => parseIndex('{"schema":"x","ask":[]}'), HistoryIndexError);
-  assert.deepEqual(parseIndex(rebuiltIndex([a, b])).ask.map(s => s.id), ['b', 'a']);
+  assert.throws(() => parseIndex('{"schema":"koma.history.index.v1","ask":[{"id":1}]}'), HistoryIndexError);
+  assert.equal(parseIndex('{"schema":"koma.history.index.v1","images":[]}'), undefined, 'an absent section is rebuilt by its owner');
+  const rebuilt = rebuiltIndex(text, [a, b]);
+  assert.deepEqual(parseIndex(rebuilt).map(s => s.id), ['b', 'a']);
+  assert.deepEqual(JSON.parse(rebuilt).images, [{ id: 'i' }]);
+  assert.deepEqual(Object.keys(JSON.parse(rebuiltIndex('{bad', [a]))), ['schema', 'ask'], 'a damaged file keeps only the rebuilt section');
+  // #h references are listed so IMAGE capacity cleanup leaves those records alone.
+  const ref = { tag: '#h2', record_id: 'img-1', entity_key: 'sha256:x', scope: { kind: 'page', id: 'p' } };
+  const withRef = record('r', { scope: { id: 's', labels: { history: ['img-0'], favorites: [] } }, session: { turns: [{ targets: ['#h2', '#f1'], pictureRefs: { '#h2': ref, '#f1': { ...ref, tag: '#f1', record_id: 'fav', scope: { kind: 'favorites', id: 'f' } } } }], usage: {}, nextTurnId: 2 } });
+  assert.deepEqual(summaryOf(withRef).images, ['img-1'], 'label tables are not references');
+  const bound = { ...withRef, session: { ...withRef.session, turns: [{ ...withRef.session.turns[0], targets: [] }] },
+    entries: [{ type: 'turn', id: 1, turn: { question: '看看 #h2。', attachments: [], items: [], pictureRefs: { '#h2': ref, '#h3': { ...ref, tag: '#h3', record_id: 'img-3' } } } }] };
+  assert.deepEqual(summaryOf(bound).images, ['img-1'], 'only tags in use count, not the whole binding table');
 });
 
 test('路径：只能写/删 history/ask 下本会话的文件与目录', () => {
@@ -135,12 +148,12 @@ test('索引损坏时扫描 history/ask/ 重建；删除只删本会话文件', 
   port.files.set('history/images/x.json', 'keep');
   records.set('c1', record('c1', { title: '改名', updatedAt: 9000 }));
   h.mark('c1'); await h.flush();
-  assert.deepEqual(parseIndex(port.files.get(HISTORY_INDEX)).ask.map(s => [s.id, s.title]), [['c1', '改名'], ['c2', '标题']]);
+  assert.deepEqual(parseIndex(port.files.get(HISTORY_INDEX)).map(s => [s.id, s.title]), [['c1', '改名'], ['c2', '标题']]);
   await h.remove('c1');
   assert.ok(![...port.files.keys()].some(k => k.startsWith('history/ask/c1')));
   for (const keep of ['history/ask/c2.json', 'history/ask/notes.txt', 'history/images/x.json']) assert.ok(port.files.has(keep), keep);
   assert.ok([...port.files.keys()].some(k => k.startsWith('history/ask/c2/')));
-  assert.deepEqual(parseIndex(port.files.get(HISTORY_INDEX)).ask.map(s => s.id), ['c2']);
+  assert.deepEqual(parseIndex(port.files.get(HISTORY_INDEX)).map(s => s.id), ['c2']);
   assert.deepEqual(h.summaries.value.map(s => s.id), ['c2']);
   // A fresh page with a missing index rebuilds from the files.
   port.files.delete(HISTORY_INDEX);
