@@ -4,7 +4,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -29,6 +29,12 @@ const secure = createHttpsServer({ key: readFileSync(join(certDir, "key.pem")), 
   (req, res) => res.writeHead(200, { "Content-Type": "application/json" }).end('{"tls":true}'));
 await new Promise((r) => secure.listen(0, "127.0.0.1", r));
 const secureUrl = `https://127.0.0.1:${secure.address().port}`;
+
+// Default working folder (K7 H6): point the app at a temporary folder for this run; the user's choice is restored.
+const configFile = join(process.env.APPDATA ?? "", "app.koma.image", "workdir.json");
+const savedConfig = existsSync(configFile) ? readFileSync(configFile) : null;
+const workdir = mkdtempSync(join(tmpdir(), "koma-workdir-"));
+writeFileSync(configFile, JSON.stringify({ path: workdir }));
 
 const exe = resolve(process.argv[2] || "src-tauri/target/debug/koma-image-desktop.exe");
 const port = 9339;
@@ -120,6 +126,35 @@ try {
   const appData = join(process.env.APPDATA ?? "", "app.koma.image", "credentials.bin");
   if (vault.before !== null) check("凭据文件为密文", !readFileSync(appData).includes("version"));
 
+  // The default working folder: history reaches it through the native driver, inside the folder only.
+  // The page's default project takes the folder lock by itself; then the same commands the driver uses run here.
+  const native = await page.evaluate(async () => {
+    const invoke = window.__TAURI_INTERNALS__.invoke, out = {};
+    const write = (path, text) => invoke("workdir_write", new TextEncoder().encode(text), { headers: { "x-koma-path": encodeURIComponent(path) } });
+    for (let i = 0; i < 80; i++) { out.held = await invoke("workdir_list", { path: "history" }).then(() => "ok", (e) => String(e)); if (out.held === "ok") break; await new Promise((r) => setTimeout(r, 100)); }
+    out.state = await invoke("workdir_state");
+    await write("history/ask/图 probe.json", '{"v":1}');
+    await write("history/ask/图 probe.json", '{"v":2}');
+    out.read = await invoke("workdir_read", { path: "history/ask/图 probe.json", limit: 1000 });
+    out.list = await invoke("workdir_list", { path: "history/ask" });
+    out.escape = await invoke("workdir_read", { path: "../outside.json", limit: 1000 }).then(() => "read", (e) => String(e));
+    await invoke("workdir_remove", { path: "history/ask", recursive: true });
+    out.removed = await invoke("workdir_kind", { path: "history/ask" });
+    out.prompted = localStorage.getItem("koma.workdir.prompted.v1");
+    // A stale page token cannot release the lock this page holds.
+    await invoke("workdir_unlock", { token: "stale-page" });
+    out.stillHeld = await invoke("workdir_kind", { path: "history" }).then(() => "ok", (e) => String(e));
+    return out;
+  });
+  check("默认企划自动占用本机文件夹", native.held === "ok" && native.state.error === "", `${native.held} ${JSON.stringify(native.state)}`);
+  check("原生驱动整份替换写入", native.read?.text === '{"v":2}', JSON.stringify(native.read));
+  check("目录内无残留临时文件", JSON.stringify(native.list) === '["图 probe.json"]', JSON.stringify(native.list));
+  check("超出工作目录的路径被拒绝", native.escape.includes("超出默认工作目录"), native.escape);
+  check("递归删除只删目标", native.removed === "none" && existsSync(join(workdir, "history")));
+  check("旧页面的解锁不影响当前页面", native.stillHeld === "ok", native.stillHeld);
+  check("写入锁文件位于工作目录", existsSync(join(workdir, ".koma-writer.lock")));
+  check("已有工作目录时不弹首次提示", native.prompted === null, String(native.prompted));
+
   // `<a download>` exports use the WebView default: saved into Downloads, renamed rather than overwritten.
   // Playwright takes over downloads on connect, so the default is restored and real clicks are used.
   const cdp = await browser.newBrowserCDPSession();
@@ -161,6 +196,9 @@ try {
   upstream.close();
   secure.close();
   rmSync(certDir, { recursive: true, force: true });
+  await new Promise((r) => setTimeout(r, 500));
+  if (savedConfig) writeFileSync(configFile, savedConfig); else rmSync(configFile, { force: true });
+  rmSync(workdir, { recursive: true, force: true });
 }
 console.log(failed ? `\n${failed} 项失败` : "\n桌面壳检查通过");
 process.exit(failed ? 1 : 0);

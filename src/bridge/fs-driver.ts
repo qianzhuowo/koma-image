@@ -18,7 +18,19 @@ export function safePath(path: string) {
   if (!path || parts.some(p => !p || p === "." || p === ".." || /[\\:\x00-\x1f]/.test(p))) throw new Error("协同路径无效");
   return parts;
 }
-export function fileDriver(root: FileSystemDirectoryHandle) {
+/** One interface for project files, whatever holds them: a File System Access handle (web, and folders the
+ * desktop mounts by hand) or the desktop default working folder through Rust commands (`nativeDriver`).
+ * Paths are project-relative and checked by `safePath`; every write replaces its target whole or not at all. */
+export interface ProjectDriver {
+  read(path: string, limit?: number): Promise<{ text: string; version: string } | null>;
+  /** A folder with this name also occupies the path. */
+  exists(path: string): Promise<boolean>;
+  snapshot(path: string): Promise<Blob | null>;
+  list(path: string): Promise<string[]>;
+  write(path: string, value: string | Blob, signal: AbortSignal): Promise<void>;
+  remove(path: string, signal: AbortSignal, recursive?: boolean): Promise<void>;
+}
+export function fileDriver(root: FileSystemDirectoryHandle): ProjectDriver {
   async function parent(path: string, create = false) {
     const parts = safePath(path), name = parts.pop()!;
     let directory = root;
@@ -27,9 +39,9 @@ export function fileDriver(root: FileSystemDirectoryHandle) {
   }
   return {
     async read(path: string, limit = INBOX_LIMIT) {
-      const { directory, name } = await parent(path);
       try {
-        const file = await (await directory.getFileHandle(name)).getFile();
+        // A missing folder reads as a missing file, like the desktop driver.
+        const { directory, name } = await parent(path), file = await (await directory.getFileHandle(name)).getFile();
         if (file.size > limit) throw new Error(`文件超过 ${Math.round(limit / 1024)} KB`);
         return { text: await file.text(), version: `${file.lastModified}:${file.size}` };
       } catch (e) { if (e instanceof DOMException && e.name === "NotFoundError") return null; throw e; }
@@ -83,7 +95,7 @@ export function fileDriver(root: FileSystemDirectoryHandle) {
   };
 }
 /** A partially replaced JSON file gets exactly one quiet, short re-read. */
-export async function readInbox(driver: Pick<ReturnType<typeof fileDriver>, "read">, signal: AbortSignal) {
+export async function readInbox(driver: Pick<ProjectDriver, "read">, signal: AbortSignal) {
   const first = await driver.read("draft.inbox.json");
   if (!first) return null;
   try { return { ...first, value: JSON.parse(first.text) as unknown }; }

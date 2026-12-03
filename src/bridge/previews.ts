@@ -1,12 +1,12 @@
 import type { Picture } from "../ask/library.ts";
-import type { fileDriver } from "./fs-driver.ts";
+import type { ProjectDriver } from "./fs-driver.ts";
 /** Cache belongs to one mounted directory; no work when it is not mounted. */
 export function previewCache() {
   const cached = new Map<string, { source: WeakRef<Blob>; path: string }>();
   let owned = new Set<string>();
   return {
     adopt(paths: readonly string[]) { for (const path of paths) if (/^live\/[a-f0-9-]{36}\.webp$/.test(path)) owned.add(path); },
-    async prepare(pictures: readonly Picture[], driver: ReturnType<typeof fileDriver>, signal: AbortSignal, saveOwned: (paths: readonly string[]) => Promise<void>) {
+    async prepare(pictures: readonly Picture[], driver: ProjectDriver, signal: AbortSignal, saveOwned: (paths: readonly string[]) => Promise<void>) {
       const paths = new Map<string, string>();
       for (const picture of pictures) {
         signal.throwIfAborted();
@@ -35,7 +35,7 @@ export function previewCache() {
       }
       return paths;
     },
-    async commit(paths: ReadonlyMap<string, string>, driver: ReturnType<typeof fileDriver>, signal: AbortSignal, saveOwned: (paths: readonly string[]) => Promise<void>) {
+    async commit(paths: ReadonlyMap<string, string>, driver: ProjectDriver, signal: AbortSignal, saveOwned: (paths: readonly string[]) => Promise<void>) {
       const retained = new Set(paths.values());
       for (const path of owned) if (!retained.has(path)) await driver.remove(path, signal);
       owned = retained;

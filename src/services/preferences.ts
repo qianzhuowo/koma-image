@@ -8,6 +8,7 @@ export function createPreferences(
     names.preferences,
     names.theme,
     names.releaseSeen,
+    names.workdirPrompted,
     names.home,
     names.imageLayout,
     names.chatSettings,

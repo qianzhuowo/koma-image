@@ -14,6 +14,7 @@ export const names = Object.freeze({
   theme: "koma.theme.v1",
   imageLayout: "koma.image.layout.v1",
   releaseSeen: "koma.release.seen.v1",
+  workdirPrompted: "koma.workdir.prompted.v1",
   home: "koma.home.v1",
   homePreferencesLock: "koma-home-preferences-v1",
   routing: "koma.routing.v1",

@@ -17,7 +17,7 @@ import { stateHash } from "../ask/draft/validate.ts";
 import { bridgeStorage } from "./storage.ts";
 import type { Mount, Received } from "./storage.ts";
 import { directoryPicker, fileDriver, readInbox, readWhileMounted } from "./fs-driver.ts";
-import type { Directory } from "./fs-driver.ts";
+import type { Directory, ProjectDriver } from "./fs-driver.ts";
 import { inboxObject, inboxId, inboxDigest, receiveDraft, INBOX_LIMIT, InvalidInbox } from "./protocol.ts";
 import type { BridgeSnapshot, InboxReceipt, ExternalOrigin } from "./protocol.ts";
 import { liveState, previewPictures } from "./state.ts";
@@ -29,11 +29,13 @@ import type { RefCatalog } from "./refs.ts";
 import type { MetadataCache } from "./project/scan.ts";
 import { emptyRefs } from "../ask/reference-source.ts";
 import { createDefaultProject, historyRoot } from "./default-project.ts";
+import { isDesktop } from "../desktop/fetch.ts";
+import { desktopWorkdir } from "../desktop/workdir.ts";
 
 type DirectoryReader = { id: string; root: FileSystemDirectoryHandle; signal: AbortSignal; abort: AbortController };
 const registryWaitMs = 1500;
 
-export function createBridge(deps: { services: ApplicationServices; ask: Ask; drawing: Drawing; router: AppRouter; ui: Pick<Ui, "toast">; slates?: Slates }) {
+export function createBridge(deps: { services: ApplicationServices; ask: Ask; drawing: Drawing; router: AppRouter; ui: Pick<Ui, "toast" | "confirm">; slates?: Slates }) {
   const { services, ask, drawing, router } = deps, storage = bridgeStorage(services), cache = previewCache();
   const phase = shallowRef<"off" | "permission" | "readonly" | "occupied" | "active" | "error">("off"), directory = shallowRef(""), error = shallowRef("");
   const receipt = shallowRef<InboxReceipt | null>(null), busy = shallowRef(false), mountRevision = shallowRef(0);
@@ -45,8 +47,8 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
   let catalog: RefCatalog = { files: [], limited: false };
   const project = shallowRef<RefCatalog["project"]>(), projectOpen = shallowRef(false), metadataCache: MetadataCache = new Map();
   const pageScope = crypto.randomUUID();
-  const fallback = createDefaultProject(storage);
-  let mount: Mount | null = null, active: (DirectoryReader & { driver: ReturnType<typeof fileDriver>; release: () => Promise<void> }) | null = null;
+  const fallback = createDefaultProject(storage, isDesktop() ? desktopWorkdir() : null);
+  let mount: Mount | null = null, active: (DirectoryReader & { driver: ProjectDriver; release: () => Promise<void> }) | null = null;
   let reader: DirectoryReader | null = null;
   const unregistered = shallowRef<Directory | null>(null);
   let disposed = false, revision = 0, lastSignature = "", lastInbox = "", requested = false;
@@ -327,6 +329,22 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
     // Waiting for another tab's lock must not hold the bridge operation.
     else if (!disposed) void fallback.start();
   }, directoryError);
+  void restored.then(promptWorkdir).catch(() => {});
+  /** Once per installation: offer a default working folder. The desktop asks with a dialog, since without one
+   * history is not written; the web offers it in a notice and keeps browser storage when skipped. */
+  async function promptWorkdir() {
+    const s = fallback.state.value;
+    if (disposed || services.preferences.get(names.workdirPrompted, false) || s.folder || (!fallback.native && !directoryPicker())) return;
+    try { await services.preferences.set(names.workdirPrompted, true); } catch { return; }
+    if (!fallback.native) {
+      deps.ui.toast("可以选择一个本机文件夹作为默认工作目录，历史会写进去；跳过则继续使用浏览器存储。", "info", { label: "选择文件夹", run: pickDefaultFolder });
+      return;
+    }
+    const pick = await deps.ui.confirm({ title: "选择默认工作目录",
+      message: "桌面版把 ASK 历史等文件写在本机的一个普通文件夹里，可以在资源管理器中直接打开、编辑和备份；Koma 只读写这个文件夹。暂不选择时历史不写盘，之后可在 设置 → 外部协同 → 默认企划 里选择。",
+      confirmLabel: "选择文件夹", cancelLabel: "稍后" });
+    if (pick && !disposed) await pickDefaultFolder();
+  }
   function operation(work: () => Promise<void>, failed: (e: unknown) => void = e => { error.value = message(e); }) {
     if (busy.value || disposed) return Promise.resolve();
     busy.value = true; error.value = "";
@@ -376,8 +394,8 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
   /** The one write path into a frozen project (a mounted project or the default project): create files under
    * assets/, a character's expressions/ or history/. Existing files are kept unless the entry is an explicit
    * replace (history records, user-confirmed sprites) or a read-modify-write update of a Koma registry. Each file
-   * is written through createWritable(), whose swap file replaces the target only on close(), so a failed write
-   * never leaves a half file; a failed batch removes the files it created and restores the ones it replaced.
+   * is written whole or not at all (createWritable()'s swap file, or the desktop folder's temp file and rename;
+   * see ProjectDriver), so a failed write never leaves a half file; a failed batch removes the files it created and restores the ones it replaced.
    * A batch of `remove` entries deletes history files or one record folder under history/ask|images/. */
 function writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
     const own = ownSession(projectId), session = own ?? fallback.session(projectId);
@@ -431,6 +449,7 @@ function writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
     deps.ui.toast(notice, "err", { label: "重新授权", run: async () => { await fallback.reauthorize(); } });
   });
   function pickDefaultFolder() {
+    if (fallback.native) return fallback.chooseNative().then(() => {}, (e: unknown) => { deps.ui.toast(message(e), "err"); });
     const picker = directoryPicker();
     if (!picker) { deps.ui.toast("浏览器不支持选择文件夹", "err"); return Promise.resolve(); }
     // Invoke the picker in the click stack, before any await consumes user activation.
@@ -455,6 +474,9 @@ function writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
     historyTarget: history,
     historyRoot: () => history.value,
     pickDefaultFolder,
+    /** Desktop: the default project is an ordinary folder picked with the native dialog; never browser storage. */
+    desktopFolder: fallback.native,
+    revealDefaultFolder: () => fallback.reveal().catch((e: unknown) => { deps.ui.toast(message(e), "err"); }),
     forgetDefaultFolder: () => fallback.forget().catch((e: unknown) => { deps.ui.toast(message(e), "err"); }),
     reauthorizeDefaultFolder: () => fallback.reauthorize().catch((e: unknown) => { deps.ui.toast(message(e), "err"); return false; }),
     writeProjectFiles,

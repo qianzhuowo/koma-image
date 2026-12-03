@@ -1,18 +1,20 @@
 import { shallowRef } from "vue";
 import { names } from "../storage/names.ts";
 import { fileDriver, readWhileMounted } from "./fs-driver.ts";
-import type { Directory } from "./fs-driver.ts";
+import type { Directory, ProjectDriver } from "./fs-driver.ts";
+import type { NativeWorkdir } from "../desktop/workdir.ts";
 import type { Mount } from "./storage.ts";
 
 /**
- * The default project: where history goes while no project of the user's is mounted. It is either the
- * default working folder the user picked in settings, or `koma-default/` in the browser's private storage
- * (OPFS). It only holds a writer lock and a file driver; the mount state machine (inbox, live state, slates,
+ * The default project: where history goes while no project of the user's is mounted. On the web it is either
+ * the default working folder the user picked in settings, or `koma-default/` in the browser's private storage
+ * (OPFS). On the desktop it is only the ordinary folder picked with the native dialog (`NativeWorkdir`): with no
+ * folder chosen, history is not written, and browser storage is never used. It only holds a writer lock and a file driver; the mount state machine (inbox, live state, slates,
  * references) never runs against it.
  */
 export const BROWSER_PROJECT = Object.freeze({ id: "koma-default", directory: "koma-default", label: "默认企划（浏览器存储）" });
 export const DEFAULT_FOLDER_KEY = "default-folder";
-export type DefaultPhase = "off" | "starting" | "active" | "occupied" | "unsupported" | "error";
+export type DefaultPhase = "off" | "starting" | "active" | "occupied" | "unsupported" | "unset" | "error";
 export interface DefaultProjectState {
   readonly phase: DefaultPhase;
   readonly kind: "browser" | "folder";
@@ -38,6 +40,7 @@ export function chooseDefault(folder: FolderCheck | null, browser: boolean): { k
 export function defaultIssue(state: DefaultProjectState) {
   return state.phase === "active" ? ""
     : state.phase === "occupied" ? "另一个标签页正在使用默认企划，本页历史不写盘。"
+    : state.phase === "unset" ? "桌面版尚未选择默认工作目录，历史不写盘。请在 设置 → 外部协同 → 默认企划 里选择文件夹。"
     : state.phase === "unsupported" ? `浏览器不支持本地存储目录，历史不写盘。${state.notice ? state.notice + "。" : ""}`
     : state.phase === "error" ? `默认企划不可用：${state.error}`
     : "默认企划尚未就绪，历史暂不写盘。";
@@ -54,7 +57,7 @@ export function historyRoot(input: { directory: string; projectId: string | null
   return { projectId: issue ? null : input.fallbackId, source: input.fallback.kind, label: input.fallback.label || BROWSER_PROJECT.label, issue };
 }
 
-type Session = { id: string; root: FileSystemDirectoryHandle; driver: ReturnType<typeof fileDriver>; signal: AbortSignal; abort: AbortController; release: () => Promise<void> };
+type Session = { id: string; driver: ProjectDriver; signal: AbortSignal; abort: AbortController; release: () => Promise<void> };
 type Store = { read<T>(key: string): Promise<T | undefined>; put(key: string, value: unknown): Promise<void>; remove(key: string): Promise<void>; register(handle: Directory, signal: AbortSignal, active?: boolean): Promise<Mount> };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
@@ -76,12 +79,32 @@ async function holdLock(name: string, signal: AbortSignal, waiting: () => void) 
   }
   return async () => { release(); await lock.catch(() => {}); };
 }
+/** The native folder lock has no queue: retry until it is free or the session ends. */
+async function holdNativeLock(native: NativeWorkdir, signal: AbortSignal, waiting: () => void, retryMs: number) {
+  let told = false;
+  while (!await native.lock()) {
+    if (!told) { told = true; waiting(); }
+    await new Promise<void>((resolve, reject) => {
+      const abort = () => { clearTimeout(timer); reject(signal.reason); };
+      const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, retryMs);
+      if (signal.aborted) abort(); else signal.addEventListener("abort", abort, { once: true });
+    });
+  }
+  if (signal.aborted) { await native.unlock(); signal.throwIfAborted(); }
+  return () => native.unlock();
+}
+/** Stable in-memory id of a desktop folder; the absolute path itself goes nowhere. */
+function nativeId(path: string) {
+  let hash = 0x811c9dc5;
+  for (const char of path) hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;
+  return `workdir-${hash.toString(16)}`;
+}
 async function browserDirectory() {
   try { return await (await navigator.storage.getDirectory()).getDirectoryHandle(BROWSER_PROJECT.directory, { create: true }); }
   catch { return null; }
 }
 
-export function createDefaultProject(store: Store) {
+export function createDefaultProject(store: Store, native: NativeWorkdir | null = null, options: { retryMs?: number } = {}) {
   const state = shallowRef<DefaultProjectState>({ phase: "off", kind: "browser", label: "", folder: "", notice: "", error: "" });
   let session: Session | null = null, run: AbortController | null = null, queue = Promise.resolve(), wanted = false;
   // Kept in memory so re-authorization can ask for permission inside the click, before any await.
@@ -92,10 +115,29 @@ export function createDefaultProject(store: Store) {
     const previous = session; session = null;
     if (previous) { previous.abort.abort(); await previous.release(); }
   }
+  async function openNative(native: NativeWorkdir, abort: AbortController) {
+    let folder = "";
+    try {
+      const chosen = await native.state();
+      if (abort.signal.aborted) return;
+      if (!chosen.path) { state.value = { phase: "unset", kind: "folder", label: "", folder: "", notice: "", error: "" }; return; }
+      folder = chosen.name;
+      const base = { kind: "folder", label: folderLabel(folder), folder, notice: "", error: "" } as const;
+      if (chosen.error) { state.value = { ...base, phase: "error", error: `默认工作目录「${folder}」无法访问（${chosen.error}）` }; return; }
+      state.value = { ...base, phase: "starting" };
+      const release = await holdNativeLock(native, abort.signal, () => { state.value = { ...base, phase: "occupied" }; }, options.retryMs ?? 2000);
+      session = { id: nativeId(chosen.path), driver: native.driver, signal: abort.signal, abort, release };
+      state.value = { ...base, phase: "active" };
+    } catch (e) {
+      if (abort.signal.aborted) return;
+      state.value = { phase: "error", kind: "folder", label: folder ? folderLabel(folder) : "", folder, notice: "", error: message(e) };
+    }
+  }
   async function open() {
     await close();
     if (!wanted) return;
     const abort = new AbortController(); run = abort;
+    if (native) return openNative(native, abort);
     const saved = chosen = await store.read<Mount>(DEFAULT_FOLDER_KEY) ?? null;
     let check: FolderCheck | null = null;
     if (saved) {
@@ -114,7 +156,7 @@ export function createDefaultProject(store: Store) {
     try {
       const release = await holdLock(names.bridgeWriter(target.id), abort.signal, () => { state.value = { ...base, phase: "occupied" }; });
       if (abort.signal.aborted) { await release(); return; }
-      session = { id: target.id, root: target.root, driver: fileDriver(target.root), signal: abort.signal, abort, release };
+      session = { id: target.id, driver: fileDriver(target.root), signal: abort.signal, abort, release };
       state.value = { ...base, phase: "active" };
     } catch (e) {
       if (abort.signal.aborted) return;
@@ -125,9 +167,11 @@ export function createDefaultProject(store: Store) {
     state,
     /** Read the remembered default working folder, so settings can show it while a project is mounted. */
     async load() {
-      chosen = await store.read<Mount>(DEFAULT_FOLDER_KEY) ?? null;
-      if (state.value.phase === "off") state.value = { ...state.value, folder: chosen?.handle.name ?? "" };
+      const folder = native ? (await native.state()).name : (chosen = await store.read<Mount>(DEFAULT_FOLDER_KEY) ?? null)?.handle.name ?? "";
+      if (state.value.phase === "off") state.value = { ...state.value, kind: native ? "folder" : state.value.kind, folder };
     },
+    /** The desktop folder lives in a native folder; web folders are File System Access handles. */
+    native: !!native,
     /** The live session when `id` is the default project in use; writes are checked against it. */
     session: (id: string) => session && state.value.phase === "active" && session.id === id ? session : null,
     id: () => session && state.value.phase === "active" ? session.id : null,
@@ -148,14 +192,23 @@ export function createDefaultProject(store: Store) {
       chosen = entry;
       await serial(open);
     },
+    /** Desktop: the native folder dialog. True when a folder was chosen. */
+    async chooseNative() {
+      if (!native) throw new Error("只有桌面版使用本机文件夹");
+      if (!await native.pick()) return false;
+      await serial(open);
+      return true;
+    },
+    reveal() { return native ? native.reveal() : Promise.reject(new Error("只有桌面版能在文件管理器中打开")); },
     async forget() {
+      if (native) { await native.forget(); await serial(open); return; }
       await store.remove(DEFAULT_FOLDER_KEY);
       chosen = null;
       await serial(open);
     },
     /** Ask again for the chosen folder; call inside the click. True when access was granted. */
     async reauthorize() {
-      if (!chosen) return false;
+      if (native || !chosen) return false;
       const granted = await chosen.handle.requestPermission({ mode: "readwrite" }) === "granted";
       if (granted) await serial(open);
       return granted;
