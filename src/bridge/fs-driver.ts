@@ -50,6 +50,19 @@ export function fileDriver(root: FileSystemDirectoryHandle) {
         return new Blob([await file.arrayBuffer()], { type: file.type });
       } catch (e) { if (e instanceof DOMException && e.name === "NotFoundError") return null; throw e; }
     },
+    /** Names of the files directly inside a folder; a missing folder lists nothing. */
+    async list(path: string) {
+      const parts = safePath(path);
+      let directory = root;
+      try { for (const part of parts) directory = await directory.getDirectoryHandle(part); }
+      catch (e) { if (e instanceof DOMException && e.name === "NotFoundError") return []; throw e; }
+      const names: string[] = [];
+      for await (const [name, handle] of (directory as FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries())
+        if (handle.kind === "file") names.push(name);
+      return names.sort();
+    },
+    /** createWritable() writes a swap file that replaces the target only on close(), so an
+     * aborted or failed write leaves the previous file whole. */
     async write(path: string, value: string | Blob, signal: AbortSignal) {
       signal.throwIfAborted();
       const { directory, name } = await parent(path, true);
@@ -58,12 +71,13 @@ export function fileDriver(root: FileSystemDirectoryHandle) {
       try { signal.throwIfAborted(); await stream.write(value); signal.throwIfAborted(); await stream.close(); }
       catch (error) { await stream.abort().catch(() => {}); throw error; }
     },
-    async remove(path: string, signal: AbortSignal) {
+    /** A folder goes with everything inside it. */
+    async remove(path: string, signal: AbortSignal, recursive = false) {
       signal.throwIfAborted();
       try {
         const { directory, name } = await parent(path);
         signal.throwIfAborted();
-        await directory.removeEntry(name);
+        await directory.removeEntry(name, { recursive });
       } catch (e) { if (!(e instanceof DOMException && e.name === "NotFoundError")) throw e; }
     },
   };

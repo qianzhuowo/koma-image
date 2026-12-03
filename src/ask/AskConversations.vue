@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, shallowRef } from "vue";
+import { computed, nextTick, shallowRef } from "vue";
 import { useAsk } from "../app/ask";
 import { useUi } from "../app/ui";
 import AppIcon from "../shared/AppIcon.vue";
@@ -7,10 +7,20 @@ import AiNameButton from "../shared/AiNameButton.vue";
 import AskMenu from "./AskMenu.vue";
 import { CONVERSATION_LIMIT } from "./conversations.ts";
 
-/** The title dropdown: temporary conversations and locally saved favorites. */
+/** The title dropdown: favorites, live conversations and history/index.json, one page at a time. */
+const PAGE = 20;
 const emit = defineEmits<{ chosen: [] }>();
 const ask = useAsk(), ui = useUi();
 const list = shallowRef<HTMLElement | null>(null);
+const shown = shallowRef(PAGE);
+const rows = computed(() => ask.conversations.value.slice(0, shown.value));
+const more = computed(() => ask.conversations.value.length - rows.value.length);
+const note = computed(() => {
+  const { target, pending } = ask.historyStatus.value;
+  if (!target) return "收藏保留，其余刷新后清空";
+  if (target.issue) return pending ? `${target.issue.replace(/。$/, "")}。关闭本页会丢失未写入的历史（${pending} 个会话）` : target.issue;
+  return pending ? `正在写入 ${target.label} 的 history/` : `自动保存到 ${target.label} 的 history/`;
+});
 const renaming = shallowRef(false), name = shallowRef(""), nameInput = shallowRef<HTMLInputElement | null>(null);
 async function rename() {
   confirming.value = "";
@@ -35,14 +45,13 @@ const cancel = () => {
 };
 function fresh(close: () => void) {
   const result = ask.newConversation();
-  if (result === "limit") return ui.toast(`最多 ${CONVERSATION_LIMIT} 个对话`, "err");
+  if (result === "limit") return ui.toast(`内存中已有 ${CONVERSATION_LIMIT} 个尚未写入历史的会话，请先删除一个或等待历史可写`, "err");
   close();
   if (result) emit("chosen");
 }
-function choose(id: string, close: () => void) {
-  ask.selectConversation(id);
+async function choose(id: string, stored: boolean, close: () => void) {
   close();
-  emit("chosen");
+  if (stored ? await ask.openConversation(id) : (ask.selectConversation(id), true)) emit("chosen");
 }
 async function remove(id: string, at: number) {
   if (confirming.value !== id) return void (confirming.value = id);
@@ -61,7 +70,7 @@ function blurred(event: FocusEvent) {
 }
 </script>
 <template>
-  <AskMenu id="askConvMenu" label="对话" side="left" kind="conversation" :escape="cancel" @closed="confirming = ''; renaming = false">
+  <AskMenu id="askConvMenu" label="对话" side="left" kind="conversation" :escape="cancel" @closed="confirming = ''; renaming = false; shown = PAGE">
     <template #trigger="{ open, toggle }">
       <button class="ask-conv" type="button" aria-haspopup="menu" :aria-expanded="open" aria-controls="askConvMenu" :title="ask.heading.value.title" @click="toggle">
         <AppIcon v-if="ask.heading.value.favorite || ask.heading.value.fork" :name="ask.heading.value.favorite ? 'i-star' : 'i-branch'" class="ask-conv-fork" :class="{ starred: ask.heading.value.favorite }" />
@@ -74,14 +83,16 @@ function blurred(event: FocusEvent) {
       <form v-if="renaming" class="ask-conv-rename" @submit.prevent="saveName(close)" @keydown.tab.stop><input ref="nameInput" v-model="name" type="text" maxlength="60" aria-label="对话名称" @keydown="nameKeys" /><button class="btn btn-sm" type="submit" :disabled="!name.trim()">保存</button></form>
       <button v-else class="menu-item" type="button" role="menuitem" :disabled="!ask.canManage.value" @click="rename"><AppIcon name="i-edit" /><span class="menu-label">重命名</span></button>
       <button class="menu-item" type="button" role="menuitemcheckbox" :aria-checked="ask.heading.value.favorite" :aria-busy="ask.favoriteBusy.value" :disabled="!ask.canManage.value || !!ask.preparing.value" @click="confirming = ''; ask.toggleFavorite()"><AppIcon name="i-star" :class="{ starred: ask.heading.value.favorite }" /><span class="menu-label">{{ ask.heading.value.favorite ? '取消收藏' : '收藏会话' }}</span><AppIcon name="i-check" class="menu-check ask-menu-check" /></button>
+      <button v-if="ask.heading.value.favorite" class="menu-item" type="button" role="menuitem" :disabled="!ask.canManage.value || !ask.historyStatus.value.target?.projectId || !!ask.historyStatus.value.target?.issue" @click="confirming = ''; close(); ask.saveToProject()"><AppIcon name="i-download" /><span class="menu-label">另存到企划</span></button>
       <hr role="separator" />
       <div ref="list" class="ask-conv-list" role="group" aria-label="ASK 对话">
-        <div v-for="(c, i) in ask.conversations.value" :key="c.id" class="ask-conv-row" :class="{ confirming: confirming === c.id }" @pointerleave="left" @focusout="blurred">
-          <button class="menu-item" type="button" role="menuitemradio" :title="c.title" :aria-checked="c.id === ask.conversationId.value" :disabled="!ask.canManage.value && c.id !== ask.conversationId.value" @click="choose(c.id, close)"><AppIcon :name="c.favorite ? 'i-star' : c.fork ? 'i-branch' : 'i-chat'" :class="{ starred: c.favorite }" /><span class="menu-label">{{ c.title }}</span><AppIcon name="i-check" class="menu-check ask-menu-check" /></button>
+        <div v-for="(c, i) in rows" :key="c.id" class="ask-conv-row" :class="{ confirming: confirming === c.id }" @pointerleave="left" @focusout="blurred">
+          <button class="menu-item" type="button" role="menuitemradio" :title="c.title" :aria-checked="c.id === ask.conversationId.value" :disabled="!ask.canManage.value && c.id !== ask.conversationId.value" @click="choose(c.id, c.stored, close)"><AppIcon :name="c.favorite ? 'i-star' : c.fork ? 'i-branch' : 'i-chat'" :class="{ starred: c.favorite }" /><span class="menu-label">{{ c.title }}</span><AppIcon name="i-check" class="menu-check ask-menu-check" /></button>
           <button class="ask-conv-del" type="button" :aria-label="confirming === c.id ? `确认删除 ${c.title}` : `删除 ${c.title}`" :title="confirming === c.id ? '再点一次删除' : '删除'" :disabled="!ask.canManage.value" @click="remove(c.id, i)"><template v-if="confirming === c.id">删除</template><AppIcon v-else name="i-close" /></button>
         </div>
+        <button v-if="more > 0" class="menu-item ask-conv-more" type="button" role="menuitem" @click="shown += PAGE"><span class="menu-label">显示更多（还有 {{ more }} 个）</span></button>
       </div>
-      <p class="ask-conv-note">收藏保留，其余刷新后清空</p>
+      <p class="ask-conv-note" :class="{ warn: !!ask.historyStatus.value.target?.issue }">{{ note }}</p>
     </template>
   </AskMenu>
   <AiNameButton kind="conversation" :id="ask.conversationId.value" :disabled="ask.running.value" />
@@ -108,6 +119,8 @@ function blurred(event: FocusEvent) {
 .ask-conv-del:disabled { display: none; }
 .ask-conv-row.confirming .ask-conv-del { padding: 0 8px; color: var(--on-err); font-weight: var(--fw-semibold); background: var(--err); opacity: 1; }
 .ask-conv-row.confirming > .menu-item { padding-right: 60px; }
+.ask-conv-more { flex: none; justify-content: center; color: var(--fg-3); }
+.ask-conv-note.warn { color: var(--warn); }
 .ask-conv-note { flex: none; margin-top: 4px; padding: 6px 8px 4px; color: var(--fg-3); font-size: var(--fz-2xs); white-space: normal; }
 /* Touch keeps both the selected check and an explicit delete target. */
 @media (hover: none) {

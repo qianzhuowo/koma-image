@@ -49,7 +49,7 @@ test('ASK W2: new, switch and delete keep input, drafts and calls apart; the men
 
     let menu=await openConversations(page);
     assert.equal(await menu.getByRole('menuitemradio').count(),1);
-    assert.match(await menu.textContent(),/收藏保留，其余刷新后清空/);
+    assert.match(await menu.textContent(),/(?:自动保存到|正在写入) 默认企划（浏览器存储） 的 history\//);
     await menu.getByRole('menuitem',{name:'新对话'}).click();
     await page.waitForFunction(()=>document.activeElement?.id==='askPrompt');
     assert.equal(await heading(page),'新对话');
@@ -457,7 +457,8 @@ test('ASK W4: fork drops checkpoints, notes and pending draft; source keeps them
     const count=calls.length, before=await page.evaluate(()=>ask.conversationId.value);
     assert.equal(await page.evaluate(id=>ask.forkTurn(id),last),'limit');
     assert.equal(await page.evaluate(()=>ask.conversationId.value),before); assert.equal(calls.length,count);
-    assert.match(await page.locator('body').textContent(),/最多 20 个对话/);
+    // Forks still waiting for their first history write cannot leave memory.
+    assert.match(await page.locator('body').textContent(),/内存中已有 20 个尚未写入历史的会话/);
     assert.deepEqual(generation(requests),[]); assert.deepEqual(errors,[]);
   } finally { release(); await context.close(); }
 });

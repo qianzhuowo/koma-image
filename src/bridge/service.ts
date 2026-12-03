@@ -24,7 +24,7 @@ import { liveState, previewPictures } from "./state.ts";
 import { previewCache } from "./previews.ts";
 import { protocolDocument } from "./protocol-doc.ts";
 import { scanRefs, refIndex, referenceSnapshot } from "./refs.ts";
-import { writableProjectPath } from "./project/paths.ts";
+import { HISTORY_DIR, refPath, removableProjectPath, writableProjectPath } from "./project/paths.ts";
 import type { RefCatalog } from "./refs.ts";
 import type { MetadataCache } from "./project/scan.ts";
 import { emptyRefs } from "../ask/reference-source.ts";
@@ -365,6 +365,66 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
   const history = computed(() => { void mountRevision.value; return historyRoot({ directory: directory.value, projectId: active && phase.value === "active" ? active.id : null,
     projectLabel: project.value?.title || directory.value, projectIssue: writeIssue.value, fallback: fallback.state.value, fallbackId: fallback.id() }); });
   let lastNotice = "";
+  const ownSession = (projectId: string) => active && phase.value === "active" && active.id === projectId ? active : null;
+  /** History reads go to the same frozen session writes go to. */
+  function historySession(projectId: string, path: string) {
+    if (refPath(path)[0] !== HISTORY_DIR) throw new Error("只能读取 history/ 下的文件");
+    const session = ownSession(projectId) ?? fallback.session(projectId);
+    if (!session) throw new Error("企划目录已切换或没有读写权限");
+    return session;
+  }
+  /** The one write path into a frozen project (a mounted project or the default project): create files under
+   * assets/, a character's expressions/ or history/. Existing files are kept unless the entry is an explicit
+   * replace (history records, user-confirmed sprites) or a read-modify-write update of a Koma registry. Each file
+   * is written through createWritable(), whose swap file replaces the target only on close(), so a failed write
+   * never leaves a half file; a failed batch removes the files it created and restores the ones it replaced.
+   * A batch of `remove` entries deletes history files or one record folder under history/ask|images/. */
+function writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
+    const own = ownSession(projectId), session = own ?? fallback.session(projectId);
+    if (!session) return Promise.reject(new Error("企划目录已切换或没有读写权限，未写入"));
+    if (busy.value) return Promise.reject(new Error("企划目录正在切换，请稍后写入"));
+    if (services.data.phase !== "ready") return Promise.reject(new Error("数据维护期间暂不能写入企划目录"));
+    const removing = files.some(file => "remove" in file);
+    try {
+      if (removing && !files.every(file => "remove" in file)) throw new Error("删除不能与写入放在同一批");
+      for (const file of files) if ("remove" in file) removableProjectPath(file.path); else writableProjectPath(file.path, own ? project.value?.paths : undefined);
+    } catch (e) { return Promise.reject(e); }
+    // History autosave runs beside user writes: it must not make an apply or a mount see "switching".
+    const history = files.every(file => refPath(file.path)[0] === HISTORY_DIR);
+    if (!history) busy.value = true;
+    const job = services.data.write(async () => {
+      if (removing) { for (const file of files) await session.driver.remove(file.path, session.signal, true); return; }
+      const plan: { path: string; value: Blob | string; previous: Blob | null }[] = [];
+      for (const file of files) {
+        const exists = await session.driver.exists(file.path);
+        if (exists && "value" in file && !file.replace) throw new Error(`${file.path} 已存在，未覆盖`);
+        const previous = exists ? await session.driver.snapshot(file.path) : null;
+        if (exists && !previous) throw new Error(`${file.path} 不是普通文件，未覆盖`);
+        plan.push({ path: file.path, previous, value: "update" in file ? file.update(previous ? await previous.text() : null) : (file as { value: Blob | string }).value });
+      }
+      const written: typeof plan = [];
+      try {
+        // A file counts as touched before its write: a failed write may already have created or truncated it.
+        for (const file of plan) { written.push(file); await session.driver.write(file.path, file.value, session.signal); }
+      } catch (e) {
+        // Undo only this call: remove what it created, put back what it replaced.
+        const cleanup = new AbortController().signal;
+        for (const file of written.reverse()) await (file.previous ? session.driver.write(file.path, file.previous, cleanup) : session.driver.remove(file.path, cleanup)).catch(() => {});
+        throw e;
+      }
+    });
+    fileJobs.add(job);
+    return job.finally(() => { fileJobs.delete(job); if (!history) { busy.value = false; resumeMaintenance(); schedule(); } });
+  }
+  const idle = () => new Promise<void>(resolve => { const stop = watch(busy, v => { if (!v) { stop(); resolve(); } }); });
+  /** History waits out a directory switch or a user write instead of failing on it. */
+  async function writeHistory(projectId: string, files: readonly ProjectWrite[]) {
+    while (busy.value) await idle();
+    return writeProjectFiles(projectId, files);
+  }
+  const disconnectHistory = ask.connectHistory({ target: history, write: writeHistory,
+    read: (projectId, path) => { try { return historySession(projectId, path).driver.snapshot(path); } catch (e) { return Promise.reject(e); } },
+    list: (projectId, path) => { try { return historySession(projectId, path).driver.list(path); } catch (e) { return Promise.reject(e); } } });
   const stopNotice = watch(() => fallback.state.value.notice, notice => {
     if (!notice || notice === lastNotice) return;
     lastNotice = notice;
@@ -397,41 +457,7 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
     pickDefaultFolder,
     forgetDefaultFolder: () => fallback.forget().catch((e: unknown) => { deps.ui.toast(message(e), "err"); }),
     reauthorizeDefaultFolder: () => fallback.reauthorize().catch((e: unknown) => { deps.ui.toast(message(e), "err"); return false; }),
-    /** Create files under assets/, a character's expressions/ or history/ in the frozen project (a mounted
-     * project or the default project). Existing files are kept
-     * unless the entry is an explicit, user-confirmed replace or a read-modify-write update of a Koma registry;
-     * a failed batch removes the files it created and restores the ones it replaced. */
-    writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
-      const own = active && phase.value === "active" && active.id === projectId ? active : null, session = own ?? fallback.session(projectId);
-      if (!session) return Promise.reject(new Error("企划目录已切换或没有读写权限，未写入"));
-      if (busy.value) return Promise.reject(new Error("企划目录正在切换，请稍后写入"));
-      if (services.data.phase !== "ready") return Promise.reject(new Error("数据维护期间暂不能写入企划目录"));
-      try { for (const file of files) writableProjectPath(file.path, own ? project.value?.paths : undefined); }
-      catch (e) { return Promise.reject(e); }
-      busy.value = true;
-      const job = services.data.write(async () => {
-        const plan: { path: string; value: Blob | string; previous: Blob | null }[] = [];
-        for (const file of files) {
-          const exists = await session.driver.exists(file.path);
-          if (exists && !("update" in file) && !file.replace) throw new Error(`${file.path} 已存在，未覆盖`);
-          const previous = exists ? await session.driver.snapshot(file.path) : null;
-          if (exists && !previous) throw new Error(`${file.path} 不是普通文件，未覆盖`);
-          plan.push({ path: file.path, previous, value: "update" in file ? file.update(previous ? await previous.text() : null) : file.value });
-        }
-        const written: typeof plan = [];
-        try {
-          // A file counts as touched before its write: a failed write may already have created or truncated it.
-          for (const file of plan) { written.push(file); await session.driver.write(file.path, file.value, session.signal); }
-        } catch (e) {
-          // Undo only this call: remove what it created, put back what it replaced.
-          const cleanup = new AbortController().signal;
-          for (const file of written.reverse()) await (file.previous ? session.driver.write(file.path, file.previous, cleanup) : session.driver.remove(file.path, cleanup)).catch(() => {});
-          throw e;
-        }
-      });
-      fileJobs.add(job);
-      return job.finally(() => { fileJobs.delete(job); busy.value = false; resumeMaintenance(); schedule(); });
-    },
+    writeProjectFiles,
     /** Which of these project files already exist; used to ask before a replace. */
     async existingProjectFiles(projectId: string, paths: readonly string[]) {
       const session = active;
@@ -518,9 +544,9 @@ export function createBridge(deps: { services: ApplicationServices; ask: Ask; dr
     }); },
     exportState() { return operation(async () => { await restored; const { state } = capture(); download(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }), "state.live.json"); }); },
     exportProtocol() { download(new Blob([protocolDocument()], { type: "text/markdown" }), "PROTOCOL.md"); },
-    async dispose() { disposed = true; cancelLookup.value?.(); disconnectFiles(); disconnectSlates?.(); disconnectRefs(); unsubscribe(); stops.forEach(stop => stop()); unregister(); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("focus", visibility); await restored; stopNotice(); await stop(); await fallback.dispose(); await receiving; await flush(); snapshots.clear(); },
+    async dispose() { disposed = true; cancelLookup.value?.(); disconnectFiles(); disconnectHistory(); disconnectSlates?.(); disconnectRefs(); unsubscribe(); stops.forEach(stop => stop()); unregister(); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("focus", visibility); await restored; stopNotice(); await stop(); await fallback.dispose(); await receiving; await flush(); snapshots.clear(); },
   };
 }
 export type Bridge = ReturnType<typeof createBridge>;
 /** A new file (replace only after explicit user confirmation) or a read-modify-write of a Koma registry. */
-export type ProjectWrite = { path: string; value: Blob | string; replace?: boolean } | { path: string; update: (previous: string | null) => string };
+export type ProjectWrite = { path: string; value: Blob | string; replace?: boolean } | { path: string; update: (previous: string | null) => string } | { path: string; remove: true };

@@ -68,7 +68,7 @@ SKILL 只维护任务选路、原稿拆解与角色五要素、画板改词原�
 
 ### 历史目录
 
-ASK 非空会话与 IMAGE 生成记录自动写入当前企划的 `history/`（H2／H3 实现写入，当前只建好写入目标）。
+ASK 非空会话（H2 已实现）与 IMAGE 生成记录（H3 待做）自动写入当前企划的 `history/`。
 
 - **写入目标**：Bridge 的 `historyRoot()`（响应式 `historyTarget`）返回 `{ projectId, source, label, issue }`：`source` 为 `project`／`folder`／`browser`，`issue` 为空时可写，把 `projectId` 交给 `writeProjectFiles` 即可，与其他企划写入同一条路径、同一份白名单。
 - **挂载了企划**：历史写到该企划，挂载状态说了算。只读、临时只读浏览、权限待授予、被其他标签页占用或连接出错时 `projectId` 为空，`issue` 以「历史不写盘：」开头写明原因，企划集的只读条也标出「历史不写盘」；此时不改写到默认企划。
@@ -77,7 +77,12 @@ ASK 非空会话与 IMAGE 生成记录自动写入当前企划的 `history/`（H
 - **与挂载、占用锁的关系**：默认企划与挂载企划用同一把写入锁 `koma-bridge-writer-v1:<id>`（浏览器存储固定 id `koma-default`，默认工作目录用登记 id）。同源另一个标签页已持有时显示「另一个标签页正在使用默认企划，本页历史不写盘」，并排队等待，对方释放后自动接手。开始挂载（包括只读浏览）前先释放默认企划，避免挂载的正是默认工作目录时被自己占用；卸载后重新启用。
 - 目录标签在未挂载时的悬停提示写明「历史写入 …」；设置行另有「历史写入」显示当前目标或原因。
 
-- 只有 Koma 写入 `history/`：白名单只放行 `history/index.json` 与 `history/ask/`、`history/images/` 下最多两层子目录内的 `.json`／`.png`／`.webp`／`.jpg` 文件，凭据类文件名照旧拒绝。
+- 只有 Koma 写入 `history/`：白名单只放行 `history/index.json` 与 `history/ask/`、`history/images/` 下最多两层子目录内的 `.json` 和图片（`.png`／`.webp`／`.jpg`／`.jpeg`／`.gif`／`.avif`／`.bmp`／`.heic`／`.heif`）以及 `.bin` 附件，凭据类文件名照旧拒绝。
+- **ASK 会话文件**：`history/ask/<会话id>.json` 是一份 `SavedConversation`（与 IndexedDB 收藏同一结构，`schema: "koma.ask.conversation.v1"`，另记 `updatedAt` 与 `connection: { name, model }`）；其中每个 Blob 换成 `{ "$blob": "<sha256>.<ext>", "type" }`，原件写在 `history/ask/<会话id>/<sha256>.<ext>`，同一内容只写一次。编码与队列在 `ask/history-files.ts`。
+- **索引**：`history/index.json` 为 `{ schema: "koma.history.index.v1", ask: [{ id, title, createdAt, updatedAt, messages, connection, model, fork }] }`，按更新时间倒序；每次写会话时在同一批里读改写，保留其他小节（H3 的 images）。索引缺失或损坏时扫描 `history/ask/*.json` 重建。
+- **整份替换与删除走同一条 `writeProjectFiles`**：历史文件用 `replace: true`；每个文件经 `createWritable()` 写入，交换文件只在 `close()` 时替换目标，失败或中止都不留半个文件；整批失败时删除本批新建的文件、恢复被替换的文件。`{ path, remove: true }` 的批次只能删历史文件或一个记录目录 `history/ask|images/<名>`，不能与写入混在同一批；删除会话时先删 `<id>.json` 与 `<id>/`，再更新索引。
+- **读取**：Bridge 经 `ask.connectHistory` 把同一冻结会话的 `read`／`list`（只限 `history/`）交给 ASK；H4 侧栏也读 `historyRoot` 与这份索引。
+- **不可写时**：`issue` 非空时会话留在内存待写，会话下拉显示原因，并在有待写会话时加「关闭本页会丢失未写入的历史（N 个会话）」；目标变为可写（拿到锁、换目标）后自动补写，写失败 3 秒后重试。
 - 历史文件不写 URL、Key、凭据引用和「自由创作」开关，连接只记显示名与模型名。
 - 资料扫描器不进入 `history/`，ASK 的企划资料读取工具（`list_refs`／`read_ref`）也不读它；历史另由历史界面读取。
 - 不做旧数据自动迁移：已有收藏保持在本机 `koma-ask`／收藏库原位，提供手动「另存到企划」。

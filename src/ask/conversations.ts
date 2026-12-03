@@ -1,4 +1,4 @@
-/** Live conversations; selected favorites can be restored from local storage. */
+/** Conversations kept in memory. Older ones that history/ already holds leave memory and reopen from their file. */
 export const CONVERSATION_LIMIT = 20;
 export const UNTITLED = "新对话";
 
@@ -59,6 +59,12 @@ export function createConversations<T extends ConversationCore>(options: {
       const found = items.find((c) => c.id === id);
       if (found) current = found;
       return found ?? null;
+    },
+    /** A conversation reopened from its history file; it becomes current. */
+    adopt(conversation: T): T | "limit" {
+      if (items.length >= limit) return "limit";
+      items.push(conversation);
+      return (current = conversation);
     },
     /** A conversation built from another; it becomes current. */
     fork(build: (id: string) => T): T | "limit" {

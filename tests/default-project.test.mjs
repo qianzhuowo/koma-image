@@ -35,7 +35,9 @@ test('H1 history whitelist: index, ask/ and images/ up to two folders deep, JSON
     assert.throws(() => writableProjectPath(bad), undefined, bad);
   assert.throws(() => writableProjectPath('history/notes/a.json'), /history\/ask\//);
   // A mapped characters folder named history does not make arbitrary history paths writable.
-  assert.equal(historyPath(['history', 'images', 'a.gif']), false);
+  // ASK attachment originals keep their own image type (H2); other files stay out.
+  assert.equal(historyPath(['history', 'ask', 'c1', 'a.gif']), true);
+  assert.equal(historyPath(['history', 'images', 'a.txt']), false);
 });
 
 test('H1 the scanner and ASK project tools never enter history/', async () => {

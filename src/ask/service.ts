@@ -58,7 +58,8 @@ import { archiveCount, shouldCompact } from "./compact/trigger.ts";
 import { attachmentIndex } from "./compact/archive.ts";
 import { recordDraft } from "./compact/ledger.ts";
 import type { TurnId } from "./compact/ledger.ts";
-import { createConversations, titleOf, UNTITLED } from "./conversations.ts";
+import { CONVERSATION_LIMIT, createConversations, titleOf, UNTITLED } from "./conversations.ts";
+const LIMIT_NOTICE = `内存中已有 ${CONVERSATION_LIMIT} 个尚未写入历史的会话，请先删除一个或等待历史可写`;
 import type { ConversationCore } from "./conversations.ts";
 import { run } from "./runner.ts";
 import { createTools } from "./tools.ts";
@@ -84,7 +85,9 @@ import type { AttachmentView } from "./attachments.ts";
 import { boardNameContent, conversationNameContent, namingRequest, readGeneratedName } from "./naming.ts";
 import type { NamingContent, NamingTarget } from "./naming.ts";
 import { namingPromptVersion } from "./prompts/naming.ts";
-import { createAskFavorites, restoreSavedSession } from "./favorites.ts";
+import { ASK_CONVERSATION_SCHEMA, createAskFavorites, restoreSavedSession } from "./favorites.ts";
+import { createConversationHistory } from "./history-files.ts";
+import type { HistoryPort } from "./history-files.ts";
 import type { SavedConversation } from "./favorites.ts";
 import type { Writer } from "../services/data-lease.ts";
 import type { RefSource, RefFile } from "./reference-source.ts";
@@ -306,13 +309,23 @@ export function createAsk(deps: {
     // Callers stash the refs first, so the records are current.
     empty: (c) => !c.favorite && !c.entries.length && !c.slateId,
   });
+  // Every non-empty conversation goes to history/ask/ in the history target; pending ones wait in memory.
+  const conversationHistory = createConversationHistory({
+    record(id) {
+      if (id === compactingOwner) return "busy";
+      stash();
+      const c = conversations.get(id), saved = c ? savedConversation(c) : null;
+      return saved?.entries.length ? saved : null;
+    },
+    failed: error => { if (!disposed) deps.ui.toast(`历史保存失败：${message(error)}`, "err"); },
+  });
   const slateLinkRevisions = new WeakMap<Conversation, number>();
   const removedSlateLinks = new WeakMap<DraftPlan, readonly { owner: Conversation; revision: number }[]>();
   function setSlateLink(owner: Conversation, id: string | null) {
     if (owner.slateId === id) return;
     owner.slateId = id;
     slateLinkRevisions.set(owner, (slateLinkRevisions.get(owner) ?? 0) + 1);
-    stateRevision.value++; draftRevision.value++; saveFavorite(owner);
+    stateRevision.value++; draftRevision.value++; saveConversation(owner);
   }
   function pruneSlateLinks() {
     if (!deps.slates?.ready.value) return;
@@ -380,7 +393,7 @@ export function createAsk(deps: {
     }).finally(() => {
       owner.preparing--;
       if (owner === conversations.current) preparing.value = owner.preparing;
-      saveFavorite(owner);
+      saveConversation(owner);
     });
     return importing;
   }
@@ -441,7 +454,7 @@ export function createAsk(deps: {
     owner.entries = rows;
     if (owner === conversations.current) entries.value = rows;
     for (const fn of externalEvents) fn(origin, { draft_id: origin.draftId, status, ...(error ? { error } : {}) });
-    saveFavorite(owner);
+    saveConversation(owner);
   }
   function promoteExternal() {
     if (disposed || !favoritesReady.value || favoriteBusy.value || running.value || writingDraft.value || draft.value || preparing.value || controller) return;
@@ -449,7 +462,7 @@ export function createAsk(deps: {
     if (!next) return;
     draft.value = next; owner.draft = next;
     externalRevision.value++; draftRevision.value++;
-    say("外部草稿已就绪，等待确认"); saveFavorite(owner);
+    say("外部草稿已就绪，等待确认"); saveConversation(owner);
   }
   const stopExternal = watch([running, writingDraft, draft, preparing, favoritesReady, favoriteBusy, conversationId, externalRevision], promoteExternal);
   const inlineObserver = new ResizeObserver(placeInline);
@@ -531,7 +544,7 @@ export function createAsk(deps: {
     if (turn?.type === "turn" && turn.turn.turnId) owner.session.updateDraft(turn.turn.turnId, record.status, record.plan);
     owner.entries = next;
     if (owner === conversations.current) entries.value = next;
-    saveFavorite(owner);
+    saveConversation(owner);
   }
   const draftApplyLabel = computed(() => {
     const plan = draftPlan.value, workspace = plan?.workspace;
@@ -609,7 +622,7 @@ export function createAsk(deps: {
       say(`已应用草稿 ${plan.title} · ${count} 项 · ${plan.workspace !== "chat" ? "未生成" : "未发送"}`);
       await focusWritten(plan);
     } catch (error) { notice.value = message(error); externalStatus(record, "pending", notice.value); }
-    finally { saveFavorite(); await flushFavorites().catch(() => {}); writingDraft.value = false; draftRevision.value++; }
+    finally { saveConversation(); await flushFavorites().catch(() => {}); writingDraft.value = false; draftRevision.value++; }
   }
   async function moveDraft(id: number, restore: boolean) {
     const record = restore ? redoTarget.value : undoTarget.value;
@@ -627,7 +640,7 @@ export function createAsk(deps: {
     } catch (error) {
       notice.value = `${restore ? "恢复" : "回退"}失败：${message(error)}`;
       deps.ui.toast(notice.value, "err");
-    } finally { saveFavorite(); await flushFavorites().catch(() => {}); writingDraft.value = false; draftRevision.value++; }
+    } finally { saveConversation(); await flushFavorites().catch(() => {}); writingDraft.value = false; draftRevision.value++; }
   }
   const undoDraft = (id = undoTarget.value?.id) => id === undefined ? Promise.resolve() : moveDraft(id, false);
   const restoreDraft = (id: number) => moveDraft(id, true);
@@ -897,15 +910,20 @@ export function createAsk(deps: {
       items: e.turn.items.map(item => item.kind !== "tools" ? item : { ...item, rows: item.rows.map(row => row.state === "run" ? { ...row, state: "stopped" as const } : row) }),
       attachments: e.turn.attachments.map(({ url: _url, ...a }) => a),
     } });
-    return { version: 1, id: c.id, title: c.title, named: c.named, origin: c.origin, createdAt: c.createdAt, slateId: c.slateId,
+    const connection = reasoningConnections(routing.value).find(r => r.id === settings.value.connectionId);
+    return { version: 1, schema: ASK_CONVERSATION_SCHEMA, updatedAt: Date.now(), connection: { name: connection?.name ?? "", model: settings.value.model },
+      id: c.id, title: c.title, named: c.named, origin: c.origin, createdAt: c.createdAt, slateId: c.slateId,
       scope: { id: c.scope.id, labels: ids.snapshot(), attachmentCounters:c.scope.attachments.counters }, session, entries: savedEntries,
       input: c.input, anchor: c.anchor, tray: c.tray,
       attachments: c.scope.attachments.snapshot([...c.tray, ...entryAttachments(savedEntries), ...session.archive.flatMap(t => t.attachments)]),
       draft: c.draft ? { value: c.draft.draft, off: [...c.draft.off], turnId: c.draft.turnId } : null,
       externalQueue: c.externalQueue.map(r => ({ value: r.draft, turnId: r.turnId })) };
   }
-  function saveFavorite(c = conversations.current) {
-    if (!favoritesReady.value || disposed || !c.favorite) return;
+  /** Schedules the history file of any conversation, and its favorite record when starred. */
+  function saveConversation(c = conversations.current) {
+    if (!favoritesReady.value || disposed) return;
+    conversationHistory.mark(c.id);
+    if (!c.favorite) return;
     dirtyFavorites.add(c.id);
     clearTimeout(favoriteTimer);
     favoriteTimer = setTimeout(() => void flushFavorites().catch(() => {}), 300);
@@ -936,46 +954,53 @@ export function createAsk(deps: {
     savingFavorites = job;
     return job;
   }
+  let restoredCheckpoint = 0;
+  /** Image attachments get their entity key back before a saved record becomes a live conversation. */
+  const withEntities = async (record: SavedConversation): Promise<SavedConversation> => ({ ...record,
+    attachments: await Promise.all(record.attachments.map(async a => a.kind === "image" ? { ...a, entity_key: await imageEntity(a.blob) } : a)) });
+  /** Favorites and history files restore alike: messages, tool rows, attachments, pending drafts and memory;
+   * old checkpoints stay visible but read-only. */
+  function restoreRecord(record: SavedConversation, scopes: Map<string, ConversationScope>, favorite: boolean): Conversation {
+    // Each page extends its own copy, so two tabs can both allocate #a2 without mixing them later.
+    let context = scopes.get(record.scope.id);
+    if (!context) { context = scope(); scopes.set(record.scope.id, context); }
+    context.attachments.restoreCounters(record.scope.attachmentCounters);
+    context.attachments.restore(record.attachments, [...record.tray, ...entryAttachments(record.entries)]);
+    const restoreRefs = (refs?: PictureRefs): PictureRefs | undefined => refs ? Object.fromEntries(Object.entries(refs).map(([tag,ref])=>[tag,ref.scope.kind === "ask" && ref.scope.id === record.scope.id ? {...ref,scope:{...ref.scope,id:context.id}} : ref])) : undefined;
+    const session = restoreSavedSession({...record,session:{...record.session,
+      turns:record.session.turns.map(t=>({...t,pictureRefs:restoreRefs(t.pictureRefs)})),
+      ...(record.session.archive ? {archive:record.session.archive.map(t=>({...t,pictureRefs:restoreRefs(t.pictureRefs)}))} : {}),
+    }}, addUsage);
+    const legacyRefs: Record<string, PictureRefs[string]> = Object.fromEntries((["history","favorites"] as const).flatMap((kind) => (kind === "favorites" && record.scope.labels.favoriteSeqs ? record.scope.labels.favoriteSeqs : record.scope.labels[kind].map((id,i)=>({id,seq:i+1}))).map(({id:recordId,seq}) => {
+      const tag = `#${kind === "history" ? "h" : "f"}${seq}`, stored = drawing.snapshot().favorites.find(r=>r.id===recordId);
+      return [tag,{tag,record_id:recordId,entity_key:stored?.entity_key ?? "",scope:{kind:kind==="history" ? "page" as const : "favorites" as const,id:`legacy:${record.scope.id}`}}];
+    })));
+    for (const a of record.attachments) if (a.kind === "image") legacyRefs[a.id] = {tag:a.id,record_id:a.id,entity_key:a.entity_key ?? "",scope:{kind:"ask",id:context.id}};
+    const restoredEntries = record.entries.map(e => e.type === "note" ? { ...e, checkpoint: e.checkpoint ? { ...e.checkpoint, id: --restoredCheckpoint } : null } : { ...e, turn: { ...e.turn,
+      pictureRefs: restoreRefs(e.turn.pictureRefs) ?? legacyRefs,
+      turnId: e.turn.turnId ?? (e.turn.committed ? session.records[e.turn.committed - 1]?.turnId ?? null : null),
+      // Historical checkpoints remain visible, but can never alias a new page's undo record.
+      checkpoint: e.turn.checkpoint ? { ...e.turn.checkpoint, id: --restoredCheckpoint } : null,
+      attachments: context.attachments.read(e.turn.attachments.map(a => a.id)).map(attachmentView),
+    } });
+    for (const entry of restoredEntries) sequence = Math.max(sequence, entry.id);
+    const pending = record.draft ? history.create(remapHandoffDraft(record.draft.value, record.scope.id, context.id), record.id, record.draft.turnId) : null;
+    if (pending && record.draft) pending.off = new Set(record.draft.off);
+    const owner: Conversation = { id: record.id, slateId: record.slateId ?? null, title: record.title, named: record.named, favorite, createdAt: record.createdAt, origin: record.origin,
+      scope: context, session, entries: restoredEntries,
+      input: record.input, anchor: record.anchor, tray: record.tray, draft: pending, preparing: 0, externalQueue: (record.externalQueue ?? []).map(r => history.create(r.value, record.id, r.turnId)) };
+    if (owner.session.turns) autoNamed.add(owner);
+    for (const entry of owner.entries) if (entry.type === 'turn' && entry.turn.status === 'done')
+      for (const item of entry.turn.items) if (item.kind === 'retrospect') retrospects.register(item.value, entry.turn.pictureRefs ?? {}, { conversationId: owner.id, turnId: entry.id, boardId: null, boardName: '历史画板' }, 'ended');
+    return owner;
+  }
   async function restoreFavorites() {
     try {
-      const saved = await Promise.all((await favorites.read()).map(async record=>({ ...record, attachments: await Promise.all(record.attachments.map(async a=>a.kind==="image" ? {...a,entity_key:await imageEntity(a.blob)} : a)) })));
+      const saved = await Promise.all((await favorites.read()).map(withEntities));
       if (disposed) return;
-      let checkpointId = 0;
-      const restoredScopes = new Map<string, ConversationScope>();
-      const restored = saved.map((record): Conversation => {
-        // Each page extends its own copy, so two tabs can both allocate #a2 without mixing them later.
-        let context = restoredScopes.get(record.scope.id);
-        if (!context) { context = scope(); restoredScopes.set(record.scope.id, context); }
-        context.attachments.restoreCounters(record.scope.attachmentCounters);
-        context.attachments.restore(record.attachments, [...record.tray, ...entryAttachments(record.entries)]);
-        const restoreRefs = (refs?: PictureRefs): PictureRefs | undefined => refs ? Object.fromEntries(Object.entries(refs).map(([tag,ref])=>[tag,ref.scope.kind === "ask" && ref.scope.id === record.scope.id ? {...ref,scope:{...ref.scope,id:context.id}} : ref])) : undefined;
-        const session = restoreSavedSession({...record,session:{...record.session,
-          turns:record.session.turns.map(t=>({...t,pictureRefs:restoreRefs(t.pictureRefs)})),
-          ...(record.session.archive ? {archive:record.session.archive.map(t=>({...t,pictureRefs:restoreRefs(t.pictureRefs)}))} : {}),
-        }}, addUsage);
-        const legacyRefs: Record<string, PictureRefs[string]> = Object.fromEntries((["history","favorites"] as const).flatMap((kind) => (kind === "favorites" && record.scope.labels.favoriteSeqs ? record.scope.labels.favoriteSeqs : record.scope.labels[kind].map((id,i)=>({id,seq:i+1}))).map(({id:recordId,seq}) => {
-          const tag = `#${kind === "history" ? "h" : "f"}${seq}`, stored = drawing.snapshot().favorites.find(r=>r.id===recordId);
-          return [tag,{tag,record_id:recordId,entity_key:stored?.entity_key ?? "",scope:{kind:kind==="history" ? "page" as const : "favorites" as const,id:`legacy:${record.scope.id}`}}];
-        })));
-        for (const a of record.attachments) if (a.kind === "image") legacyRefs[a.id] = {tag:a.id,record_id:a.id,entity_key:a.entity_key ?? "",scope:{kind:"ask",id:context.id}};
-        const restoredEntries = record.entries.map(e => e.type === "note" ? { ...e, checkpoint: e.checkpoint ? { ...e.checkpoint, id: --checkpointId } : null } : { ...e, turn: { ...e.turn,
-          pictureRefs: restoreRefs(e.turn.pictureRefs) ?? legacyRefs,
-          turnId: e.turn.turnId ?? (e.turn.committed ? session.records[e.turn.committed - 1]?.turnId ?? null : null),
-          // Historical checkpoints remain visible, but can never alias a new page's undo record.
-          checkpoint: e.turn.checkpoint ? { ...e.turn.checkpoint, id: --checkpointId } : null,
-          attachments: context.attachments.read(e.turn.attachments.map(a => a.id)).map(attachmentView),
-        } });
-        for (const entry of restoredEntries) sequence = Math.max(sequence, entry.id);
-        const pending = record.draft ? history.create(remapHandoffDraft(record.draft.value, record.scope.id, context.id), record.id, record.draft.turnId) : null;
-        if (pending && record.draft) pending.off = new Set(record.draft.off);
-        return { id: record.id, slateId: record.slateId ?? null, title: record.title, named: record.named, favorite: true, createdAt: record.createdAt, origin: record.origin,
-          scope: context, session, entries: restoredEntries,
-          input: record.input, anchor: record.anchor, tray: record.tray, draft: pending, preparing: 0, externalQueue: (record.externalQueue ?? []).map(r => history.create(r.value, record.id, r.turnId)) };
-      });
+      const scopes = new Map<string, ConversationScope>();
+      const restored = saved.map(record => restoreRecord(record, scopes, true));
       conversations.restore(restored);
-      for (const owner of restored) if (owner.session.turns) autoNamed.add(owner);
-      for (const owner of restored) for (const entry of owner.entries) if (entry.type === 'turn' && entry.turn.status === 'done')
-        for (const item of entry.turn.items) if (item.kind === 'retrospect') retrospects.register(item.value, entry.turn.pictureRefs ?? {}, { conversationId: owner.id, turnId: entry.id, boardId: null, boardName: '历史画板' }, 'ended');
       if (restored.length) load();
     } catch (error) { if (!disposed) deps.ui.toast(`收藏读取失败：${message(error)}`, "err"); }
     finally { favoritesReady.value = true; pruneSlateLinks(); }
@@ -983,15 +1008,15 @@ export function createAsk(deps: {
   const stopFavoriteSave = watch([entries, input, anchor, tray, draft, () => !!live.value, () => {
     void draftRevision.value;
     return [...(draft.value?.off ?? [])].join("|");
-  }], () => saveFavorite());
+  }], () => saveConversation());
   const unregisterFavorites = services.data.register({
     flush: flushFavorites,
     // Ordinary backup never replaces the ASK store. Refresh only its workspace references.
     async reload() { syncDrawing(); },
     ready() { if (dirtyFavorites.size) void flushFavorites().catch(() => {}); },
   });
-  const flushOnHide = () => { if (document.visibilityState === "hidden") void flushFavorites().catch(() => {}); };
-  const flushOnLeave = () => { void flushFavorites().catch(() => {}); };
+  const flushOnHide = () => { if (document.visibilityState === "hidden") { void flushFavorites().catch(() => {}); void conversationHistory.flush().catch(() => {}); } };
+  const flushOnLeave = () => { void flushFavorites().catch(() => {}); void conversationHistory.flush().catch(() => {}); };
   document.addEventListener("visibilitychange", flushOnHide);
   window.addEventListener("pagehide", flushOnLeave);
 
@@ -1149,7 +1174,7 @@ export function createAsk(deps: {
   async function finishRequest(owner: Conversation, abort: AbortController) {
     stateRevision.value++;
     usage.value = { ...total }; conversationUsage.value = owner.session.usage;
-    saveFavorite(owner);
+    saveConversation(owner);
     if (owner.favorite) await flushFavorites().catch(() => {});
     if (controller === abort) controller = null;
     dispatching.value = false;
@@ -1335,7 +1360,7 @@ export function createAsk(deps: {
         working.attachments = [...working.attachments, attachmentView(item)];
         library.push(...bindPictures(attachmentPictures([item], owner.scope.id),pictureScopes()));
         working.pictureRefs = freezePictureRefs(library,pictureScopes()); libraryRevision.value++;
-        schedule(); saveFavorite(owner);
+        schedule(); saveConversation(owner);
       },
     });
     let frame = 0, proposed: Draft | undefined;
@@ -1348,7 +1373,7 @@ export function createAsk(deps: {
       if (!frame) frame = requestAnimationFrame(commit);
     };
     commit();
-    saveFavorite(owner);
+    saveConversation(owner);
     if (owner.favorite) void flushFavorites().catch(() => {});
     let last: "text" | "start" | "end" | null = null;
     const readTargets = new Set<string>(), toolTargets = new Map<string, string[]>();
@@ -1580,7 +1605,7 @@ export function createAsk(deps: {
     if (!owner || !name.trim() || disposed) return;
     owner.title = titleOf(name); owner.named = true; listRevision.value++;
     titleRevisions.set(owner, (titleRevisions.get(owner) ?? 0) + 1);
-    saveFavorite(owner);
+    saveConversation(owner);
   }
   async function toggleFavorite() {
     if (!manageable() || preparing.value) return;
@@ -1720,10 +1745,27 @@ export function createAsk(deps: {
       throw error;
     }
   }
-  /** Stays on (or returns to) the one empty conversation; "limit" at 20. */
+  /** Older conversations that history/ holds leave memory; their row reopens the file. */
+  function evictable(c: Conversation) {
+    return c !== conversations.current && !c.favorite && c.id !== compactingOwner && conversationHistory.saved(c.id)
+      && !c.draft && !c.externalQueue.length && !c.preparing && !history.records.some(r => r.conversationId === c.id)
+      && !c.entries.some(e => e.type === "turn" && e.turn.items.some(i => i.kind === "retrospect"));
+  }
+  function makeRoom() {
+    while (conversations.size >= CONVERSATION_LIMIT) {
+      const old = [...conversations.list()].reverse().find(evictable);
+      if (!old) return;
+      conversations.remove(old.id);
+      old.scope.attachments.release([...old.tray, ...entryAttachments(old.entries)]);
+      history.removeConversation(old.id);
+      listRevision.value++;
+    }
+  }
+  /** Stays on (or returns to) the one empty conversation; "limit" when memory is full of unsaved ones. */
   function newConversation(): boolean | "limit" {
     if (!manageable()) return false;
     stash();
+    if (!conversations.list().some(c => !c.favorite && !c.entries.length && !c.slateId)) makeRoom();
     const before = conversations.current;
     if (conversations.fresh() === "limit") return "limit";
     if (conversations.current !== before) load();
@@ -1735,10 +1777,29 @@ export function createAsk(deps: {
     stash();
     if (conversations.select(id)) load();
   }
-  /** Written content stays as it is; nothing is reverted. */
+  /** Reopens a conversation that only its history file holds. */
+  async function openConversation(id: string) {
+    if (!manageable()) return false;
+    if (conversations.get(id)) { selectConversation(id); return true; }
+    favoriteBusy.value = true;
+    try {
+      const record = await withEntities(await conversationHistory.open(id));
+      if (disposed || conversations.get(id)) return false;
+      stash(); makeRoom();
+      if (conversations.adopt(restoreRecord(record, new Map(), false)) === "limit") { deps.ui.toast(LIMIT_NOTICE, "err"); return false; }
+      load(); syncPictureResources();
+      return true;
+    } catch (error) { if (!disposed) deps.ui.toast(`打开历史会话失败：${message(error)}`, "err"); return false; }
+    finally { favoriteBusy.value = false; }
+  }
+  function removeHistory(id: string) {
+    return conversationHistory.remove(id).catch(error => { if (!disposed) deps.ui.toast(`历史文件未删除：${message(error)}`, "err"); });
+  }
+  /** Written content stays as it is; nothing is reverted. History files of the conversation are deleted. */
   async function deleteConversation(id: string) {
     if (!manageable()) return;
     const owner = conversations.get(id);
+    if (!owner) { favoriteBusy.value = true; try { await removeHistory(id); } finally { favoriteBusy.value = false; } return; }
     if (owner?.favorite) {
       favoriteBusy.value = true; owner.favorite = false; dirtyFavorites.add(id);
       try { await flushFavorites(); }
@@ -1756,10 +1817,12 @@ export function createAsk(deps: {
     gone.scope.attachments.release([...gone.tray, ...entryAttachments(gone.entries)]);
     history.removeConversation(id);
     retrospects.removeSource(id);
+    const removing = removeHistory(id);
     draftRevision.value++;
     if (conversations.current !== before) load();
     else listRevision.value++;
     syncPictureResources();
+    await removing;
   }
   /** Preflight the whole rollback before invoking any write port or truncating. */
   async function editTurn(id: number, text: string): Promise<boolean> {
@@ -1819,7 +1882,7 @@ export function createAsk(deps: {
     if (!manageable()) return false;
     const index = entries.value.findIndex(e => e.type === "turn" && e.id === id), entry = entries.value[index];
     if (!entry || entry.type !== "turn" || entry.turn.status !== "done" || entry.turn.committed === null) return false;
-    stash();
+    stash(); makeRoom();
     const source = conversations.current, count = entry.turn.committed;
     const fork = conversations.fork(newId => ({
       id: newId, title: source.title, named: source.named, origin: { conversationId: source.id, turnId: id },
@@ -1828,9 +1891,9 @@ export function createAsk(deps: {
       entries: entries.value.slice(0, index + 1).flatMap(e => e.type === "turn" ? [{ ...e, turn: { ...e.turn, checkpoint: null } }] : []),
       slateId: source.slateId, anchor: entry.turn.anchor, input: "", draft: null, externalQueue: [], tray: [], preparing: 0,
     }));
-    if (fork === "limit") { deps.ui.toast("最多 20 个对话"); return "limit"; }
+    if (fork === "limit") { deps.ui.toast(LIMIT_NOTICE, "err"); return "limit"; }
     attachments.retain(entryAttachments(fork.entries));
-    load();
+    load(); saveConversation(fork);
     return true;
   }
   /** Only the user's click retries; nothing here runs on its own. */
@@ -1925,7 +1988,7 @@ export function createAsk(deps: {
         entries.value = [...entries.value, { type: 'note', id, text: step.file.title }];
         draft.value = history.create({ title: step.file.title, baseHash: stateHash(base), question: '', base, steps: [step] }, conversations.current.id, id);
       }
-      draftRevision.value++; saveFavorite();
+      draftRevision.value++; saveConversation();
     } catch (error) { notice.value = message(error); }
   }
   const canReviewTaskChange = computed(() => !running.value && manageable() && !preparing.value && !draft.value);
@@ -1940,7 +2003,7 @@ export function createAsk(deps: {
     const record = history.create({ title, baseHash: stateHash(base), question: '', base, ...change }, conversations.current.id, entryId);
     entries.value = [...entries.value, { type: 'note', id: entryId, text: title }];
     draft.value = record;
-    draftRevision.value++; saveFavorite(); reveal();
+    draftRevision.value++; saveConversation(); reveal();
     return true;
   }
   function proposeDeleteLayerChecklist(projectId: string) {
@@ -1979,7 +2042,7 @@ export function createAsk(deps: {
     if (owner && !fresh) selectConversation(owner.id);
     else { if (newConversation() !== true) { notice.value = '会话已达上限，请先关闭一个会话'; return false; } setSlateLink(conversations.current, id); const slate = deps.slates.get(id); if (slate) conversations.current.title = slate.title; listRevision.value++; }
     draftRevision.value++;
-    reveal(); deps.slates.visible.value = false; saveFavorite();
+    reveal(); deps.slates.visible.value = false; saveConversation();
     return true;
   }
   const restored = Promise.resolve(deps.slates?.restored).then(() => restoreFavorites());
@@ -2019,14 +2082,14 @@ export function createAsk(deps: {
       const entry: AskEntry = { type: "note", id: record.turnId, text: value.title, external: { origin, status: "pending" } };
       owner.entries = [...owner.entries, entry];
       if (owner === conversations.current) entries.value = owner.entries;
-      externalRevision.value++; saveFavorite(owner);
+      externalRevision.value++; saveConversation(owner);
       say(draft.value || running.value ? "有外部草稿待处理" : "收到外部草稿");
     },
     dismissExternal(id: number) {
       const owner = conversations.current, record = owner.externalQueue.find(r => r.turnId === id);
       if (!record || writingDraft.value || favoriteBusy.value) return;
       externalStatus(record, "dismissed"); owner.externalQueue = owner.externalQueue.filter(r => r !== record);
-      externalRevision.value++; saveFavorite(owner);
+      externalRevision.value++; saveConversation(owner);
     },
     onExternal(fn: (origin: ExternalOrigin, receipt: InboxReceipt) => void) { externalEvents.add(fn); return () => externalEvents.delete(fn); },
     debug: debug as Readonly<ShallowRef<CallLogView>>,
@@ -2061,11 +2124,28 @@ export function createAsk(deps: {
     usage: usage as Readonly<ShallowRef<AskUsage>>,
     conversationUsage: conversationUsage as Readonly<ShallowRef<AskUsage>>,
     conversationId: conversationId as Readonly<ShallowRef<string>>,
-    /** Newest first. */
+    /** Favorites first, then live conversations newest first, then the rest of history/index.json (`stored`). */
     conversations: computed(() => {
       void listRevision.value;
-      return conversations.list().map((c) => ({ id: c.id, title: c.title, fork: !!c.origin, favorite: c.favorite })).sort((a, b) => Number(b.favorite) - Number(a.favorite));
+      const live = conversations.list().map((c) => ({ id: c.id, title: c.title, fork: !!c.origin, favorite: c.favorite, stored: false })).sort((a, b) => Number(b.favorite) - Number(a.favorite));
+      const ids = new Set(live.map(c => c.id));
+      return [...live, ...conversationHistory.summaries.value.filter(s => !ids.has(s.id)).map(s => ({ id: s.id, title: s.title, fork: s.fork, favorite: false, stored: true }))];
     }),
+    /** Where conversations are written, why not, and how many wait in memory. */
+    historyStatus: computed(() => ({ target: conversationHistory.target.value, pending: conversationHistory.pending.value })),
+    openConversation,
+    /** Writes the current conversation (typically a favorite, which is not migrated) as a history file now. */
+    async saveToProject() {
+      const owner = conversations.current, target = conversationHistory.target.value;
+      if (!target?.projectId || target.issue) { deps.ui.toast(target?.issue || "历史不可写", "err"); return false; }
+      stash();
+      if (!owner.entries.length) { deps.ui.toast("空会话不写入历史", "warn"); return false; }
+      conversationHistory.mark(owner.id);
+      try { await conversationHistory.flush(); } catch { return false; }
+      if (!conversationHistory.saved(owner.id)) return false;
+      deps.ui.toast(`已另存到 ${target.label} 的 history/`); return true;
+    },
+    connectHistory: (port: HistoryPort) => conversationHistory.connect(port),
     heading: computed(() => {
       void listRevision.value;
       return { title: conversations.current.title, fork: !!conversations.current.origin, favorite: conversations.current.favorite };
@@ -2127,7 +2207,7 @@ export function createAsk(deps: {
         try{for(const a of prepared)ids.push(pool.add(a).id);setTray([...owner.tray,...ids],owner);selectAnchor(ids[0]);inline.value=null;reveal();}
         catch(error){pool.release(ids);throw error;}
       });importing=work.catch(()=>{});
-      try{await work;}finally{owner.preparing--;if(owner===conversations.current)preparing.value=owner.preparing;saveFavorite(owner);}
+      try{await work;}finally{owner.preparing--;if(owner===conversations.current)preparing.value=owner.preparing;saveConversation(owner);}
     },
     /** Atomically prepare a clean attachment + guide; the clean #a reference remains crop-able after source disposal. */
     async prepareAnnotations(source: Blob, preview: Blob, snapshot: AnnotationSnapshot, references: readonly import('../domain/edit-references.ts').ReferenceImage[] = []) {
@@ -2156,7 +2236,7 @@ export function createAsk(deps: {
         } catch (error) { pool.release(added); throw error; }
       });
       importing = work.catch(() => {});
-      try { await work; } finally { owner.preparing--; if (owner === conversations.current) preparing.value = owner.preparing; saveFavorite(owner); }
+      try { await work; } finally { owner.preparing--; if (owner === conversations.current) preparing.value = owner.preparing; saveConversation(owner); }
     },
     addPastedText(text: string) { return addFiles([new File([text], "粘贴的文本", { type: "text/plain" })], true); },
     removeAttachment,
@@ -2166,7 +2246,7 @@ export function createAsk(deps: {
       const a=attachments.get(id); if (a?.kind !== 'image' || !a.annotations) return;
       const snapshot=structuredClone(a.annotations.snapshot);
       snapshot.regions=snapshot.regions.map(r=>r.key===key?{...r,comment}:r);validateRegions(snapshot.regions);
-      attachments.annotate(id,{...a.annotations,snapshot});setTray([...tray.value]);saveFavorite();
+      attachments.annotate(id,{...a.annotations,snapshot});setTray([...tray.value]);saveConversation();
     },
     attachmentPreview,
     openAttachment(id: string, inline = false) { const a = attachments.get(id); if (a?.kind === "text") attachmentPreview.value = { id, name: a.name, text: a.text, inline }; },
@@ -2487,8 +2567,9 @@ export function createAsk(deps: {
       return () => layers.delete(close);
     },
     dispose() {
+      conversationHistory.dispose();
       retrospects.dispose();
-      saveFavorite();
+      saveConversation();
       void flushFavorites().catch(() => {});
       disposed = true;
       previewIndex = undefined;

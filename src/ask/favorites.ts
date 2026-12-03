@@ -12,9 +12,16 @@ import { dataText } from "./prompts/index.ts";
 import type { AskEntry } from "./service.ts";
 import type { Draft } from "./draft/types.ts";
 
-/** No credentials, call-debug bodies, live object URLs or undo receipts. */
+/** The one conversation encoding: IndexedDB favorites and history/ask/<id>.json files.
+ * No credentials, call-debug bodies, live object URLs, undo receipts or the free-creation switch. */
+export const ASK_CONVERSATION_SCHEMA = "koma.ask.conversation.v1";
 export interface SavedConversation {
   readonly version: 1;
+  /** Absent in favorites written before history files. */
+  readonly schema?: typeof ASK_CONVERSATION_SCHEMA;
+  readonly updatedAt?: number;
+  /** Display name and model ID at save time; never a URL, key or credential reference. */
+  readonly connection?: { readonly name: string; readonly model: string };
   readonly slateId?: string | null;
   readonly id: string;
   readonly title: string;

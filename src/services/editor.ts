@@ -307,7 +307,8 @@ export function createEditor(
   }
   function configuration(s:EditorSession):EditConfiguration {
     const {mode,chosen,strength,noise,focus,enhance,img2imgScale,fields,characters,placement,naiReferences,director,options,references}=s;
-    return structuredClone({mode,chosen,strength,noise,focus,enhance,img2imgScale,fields,characters,placement,naiReferences,director,options,references,
+    // img2imgScale is optional: leave the key out when unset, so draft comparisons (sameValue counts keys) still match.
+    return structuredClone({mode,chosen,strength,noise,focus,enhance,...(img2imgScale!==undefined?{img2imgScale}:{}),fields,characters,placement,naiReferences,director,options,references,
       upscaleOpen:s===current?upscaleOpen:askPanels.get(s)?.upscaleOpen??false,directorOpen:s===current?directorOpen:askPanels.get(s)?.directorOpen??false});
   }
   function askSnapshot(id=current.id):EditDraftState|undefined {
