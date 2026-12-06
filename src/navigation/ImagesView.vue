@@ -8,7 +8,9 @@ import { message, useUi } from "../app/ui.ts";
 import type { ImageSummary } from "../domain/image-history.ts";
 import type { HistoryRecord } from "../domain/drawing.ts";
 import type { HistorySource } from "../history/source.ts";
-import { recordFolder } from "../services/image-history.ts";
+import { readHistoryReference, readRecipe, recordFolder } from "../services/image-history.ts";
+import RefillMenu from "../workspaces/image/RefillMenu.vue";
+import { useRefill } from "../workspaces/image/use-refill.ts";
 import { useNavigation } from "./service.ts";
 import { IMAGE_PAGE, dayGroups } from "./state.ts";
 import { readImages } from "./history-lists.ts";
@@ -86,6 +88,16 @@ async function open(row: ImageSummary) {
   drawing.show(found, true);
   navigation.leave();
 }
+const { refill } = useRefill();
+/** A read-only project's recipe and reference images are read from its own folder; the live target's go through IMAGE. */
+async function refillRow(row: ImageSummary, board: "current" | "new") {
+  const from = source.value;
+  if (!from) return;
+  const done = from.live
+    ? await refill(async () => { const found = await record(row); if (!found) throw new Error("这条记录已读不回来"); return found.params; }, board)
+    : await refill(() => readRecipe(from, row), board, id => readHistoryReference(from, id));
+  if (done) navigation.leave();
+}
 async function toggleFavorite(row: ImageSummary) {
   if (locked.value) return;
   const found = await record(row);
@@ -116,8 +128,9 @@ function remove(row: ImageSummary) {
               <button type="button" class="nav-thumb" :aria-label="`查看 ${row.prompt || row.id}`" :title="row.prompt || `${row.width}×${row.height}`" @click="open(row)">
                 <img v-if="thumb(row)" :src="thumb(row)!" alt="" loading="lazy" decoding="async" />
               </button>
-              <!-- Tile actions; H5 adds 回填参数 to this row. -->
+              <!-- Tile actions: refill (parameters only, never generates), favorite, delete. -->
               <div class="nav-tile-actions">
+                <RefillMenu :id="`navRefill-${row.id}`" @choose="refillRow(row, $event)" />
                 <button type="button" class="nav-act" :class="{ 'is-on': favorite(row) }" :aria-pressed="favorite(row)" :disabled="!!locked"
                   :aria-label="favorite(row) ? '取消收藏' : '收藏'" :title="locked || (favorite(row) ? '取消收藏' : '收藏')" @click="toggleFavorite(row)"><AppIcon name="i-star" /></button>
                 <button type="button" class="nav-act nav-act-delete" :class="{ 'is-confirming': confirming === row.id }" :disabled="!!locked"

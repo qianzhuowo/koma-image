@@ -10,6 +10,8 @@ import { validateNaiText } from "../domain/nai-input.ts";
 import { readReferences, referenceSource, referenceKinds, referenceProblem, referencePlan, referenceSurcharge, activeReferences } from "../domain/nai-references.ts";
 import { insufficientFunds } from "../domain/source-funding.ts";
 import type { PreparedReferences } from "../domain/nai-references.ts";
+import { canReuseDrawingParams } from "../domain/image-origin.ts";
+import { recipeReferenceIds, refillFields, unsavedBoardEdits } from "../domain/refill.ts";
 import type { GatewayImageResponse, ImagePayload } from "../gateway/routes.ts";
 import type { ApplicationServices } from "./application.ts";
 import {
@@ -674,8 +676,12 @@ export function createDrawing(
       notify(message(e), "err");
     }
   }
-  function apply(fields: Record<string, unknown>) {
-    const { changes, applied } = prepareDrawingFields(fields, models, samplers);
+  function modelSamplersFor(modelId: string) {
+    const selected = resolveModel(models, modelId);
+    return selected ? modelSamplers(selected, connectionSamplers.get(selected.connection) ?? [DEFAULTS.sampler]) : [...samplers];
+  }
+  function apply(fields: Record<string, unknown>, samplerList = samplers) {
+    const { changes, applied } = prepareDrawingFields(fields, models, samplerList);
     if (changes.characters) {
       let next = activeBoard().nextCharacterId;
       changes.characters = changes.characters.map(c => ({ ...c, id: `c${next++}` }));
@@ -1148,10 +1154,7 @@ export function createDrawing(
         emit(); throw error;
       }
     },
-    samplersFor(modelId: string) {
-      const selected = resolveModel(models, modelId);
-      return selected ? modelSamplers(selected, connectionSamplers.get(selected.connection) ?? [DEFAULTS.sampler]) : [...samplers];
-    },
+    samplersFor: modelSamplersFor,
     /** User-confirmed ASK writes invalidate the quote without scheduling network work. */
     async writeDraft(values: Partial<DrawingForm>, expected: Record<string, unknown>, boardId = boards.activeId) {
       const target = boards.items.find(b => b.id === boardId);
@@ -1190,6 +1193,35 @@ export function createDrawing(
       }
     },
     apply,
+    /**
+     * Fills a history recipe back into the current or a new board, through the same reuse mapping and `apply` as
+     * the import sheet; never generates. Reference and Vibe sources this page lacks are read from
+     * history/images/refs/ (`read`, the history target by default); the ones still missing, and a model the
+     * current connections lack, are left out and reported. Refilling the current board first asks when it holds
+     * edits not generated yet. Returns null when the user kept the board.
+     */
+    async refill(params: Readonly<Record<string, unknown>>, board: "current" | "new", read: (assetId: string) => Promise<Blob | null> = id => imageHistory.reference(id)) {
+      if (params.tool === "upscale" || !canReuseDrawingParams(params)) throw new Error("这条记录没有可回填的生成参数");
+      if (board === "current") {
+        const latest = history.find(r => r.params.boardId === boards.activeId && r.params.tool !== "upscale" && canReuseDrawingParams(r.params));
+        const generated = latest ? prepareDrawingFields(refillFields(latest.params, () => true).fields, models, modelSamplersFor(String(latest.params.model))).changes : null;
+        if (unsavedBoardEdits(form, generated) && !await ui.confirm({ title: "覆盖当前画板的参数？", message: "当前画板有尚未生成的改动，回填会用这条记录的配方替换它们。也可以改为回填到新画板。", confirmLabel: "覆盖并回填" })) return null;
+      }
+      await services.references.ready();
+      const usable = (id: string, kind: string) => kind === "precise" ? services.references.original(id) : services.references.has(id);
+      // Any source image this page lacks comes back from refs/ (an encoding-only Vibe gains its original too).
+      const wanted = [...new Set(recipeReferenceIds(params).filter(r => !services.references.original(r.assetId)).map(r => r.assetId))];
+      if (wanted.length) {
+        const blobs = (await Promise.all(wanted.map(id => read(id).catch(() => null)))).filter((b): b is Blob => !!b);
+        if (blobs.length) await services.references.restoreSources(blobs);
+      }
+      const { fields, missing } = refillFields(params, usable);
+      const wantedModel = String(fields.model ?? ""), found = resolveModel(models, wantedModel);
+      if (!found) delete fields.model;
+      if (board === "new") await createBoard();
+      const applied = apply(fields, found ? modelSamplersFor(found.id) : samplers);
+      return { applied: applied.length, missing, model: found ? null : String(params.modelName || wantedModel) };
+    },
     run,
     cancel: () => taskAbort?.abort(new DOMException("已取消", "AbortError")),
     show,

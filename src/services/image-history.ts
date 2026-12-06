@@ -74,6 +74,21 @@ export const summaryOf = (saved: SavedImage, favorite: boolean, bytes: { thumb: 
 
 const order = (rows: ImageSummary[]) => rows.sort((a, b) => b.createdAt - a.createdAt);
 export const parseImages = (text: string | null) => readSection<ImageSummary>(text, SECTION, validImageSummary);
+/** A reference or Vibe source image stored in history/images/refs/ under its content id; null when it is not there. */
+export async function readHistoryReference(source: { list(path: string): Promise<string[]>; read(path: string): Promise<Blob | null> }, assetId: string, names?: Iterable<string>) {
+  if (!SHA.test(assetId)) return null;
+  const name = [...(names ?? await source.list(REFS_DIR))].find(n => n.startsWith(`${assetId}.`));
+  const blob = name ? await source.read(`${REFS_DIR}/${name}`) : null;
+  if (!blob || !name) return null;
+  const type = TYPES[name.split(".").pop()!] ?? blob.type;
+  return blob.type === type ? blob : new Blob([blob], { type });
+}
+/** The recipe parameters of a record, read from its file. */
+export async function readRecipe(source: { read(path: string): Promise<Blob | null> }, row: Pick<ImageSummary, "id" | "day">) {
+  const file = await source.read(recordFile(row));
+  if (!file) throw new Error("这条记录的配方文件已不在");
+  return decodeImage(await file.text(), row.id).params;
+}
 export const imagesWith = (text: string | null, rows: readonly ImageSummary[]) =>
   updateSection<ImageSummary>(text, SECTION, validImageSummary, list => order([...list.filter(r => !rows.some(n => n.id === r.id)), ...rows]));
 export const imagesWithout = (text: string | null, ids: readonly string[]) => updateSection<ImageSummary>(text, SECTION, validImageSummary, list => list.filter(r => !ids.includes(r.id)));
@@ -270,6 +285,13 @@ export function createImageHistory(options: {
       if (!projectId || !row?.file || !port) return null;
       const blob = await port.read(projectId, `${recordFolder(row.day)}/${row.file}`);
       return blob ? typed(blob, row.type || TYPES[row.file.split(".").pop()!] || "") : null;
+    },
+    /** A reference source image from refs/ of the current target (for a refill); null when it is not there. */
+    async reference(assetId: string) {
+      const projectId = queue.writable(), port = currentPort;
+      if (!projectId || !port) return null;
+      // Listed afresh: refs/ may have gained files from another tab or by hand since this page cached its names.
+      return readHistoryReference({ list: path => port.list(projectId, path), read: path => port.read(projectId, path) }, assetId);
     },
     /** Read back records named by id that this page does not hold (an ASK conversation's older #h). */
     recall(ids: readonly string[]) {

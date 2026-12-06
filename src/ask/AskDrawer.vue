@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } fro
 import { useHome } from "../app/home.ts";
 import { useAsk } from "../app/ask";
 import AskRetrospectBar from "./retrospect/AskRetrospectBar.vue";
+import AskConnectionHint from "./AskConnectionHint.vue";
 import AskTodos from "../slate/AskTodos.vue";
 import { useShell } from "../app/shell";
 import { installAskWindow } from "../native/ask-window";
@@ -178,7 +179,7 @@ onBeforeUnmount(() => { controller.abort(); ask.attach(null); });
       </header>
       <AskStream :active="streamActive" @start="start" @focus="composer?.focus(true)" />
       <div class="ask-bottom">
-        <AskRetrospectBar /><AskTodos />
+        <AskConnectionHint /><AskRetrospectBar /><AskTodos />
         <div class="ask-compose-panel" :class="{ 'has-draft': joinedDraft }">
           <div id="askFullDraft" class="ask-full-draft"></div>
           <AskComposer ref="composer" :joined="joinedDraft" />

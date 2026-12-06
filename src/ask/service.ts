@@ -87,6 +87,8 @@ import type { NamingContent, NamingTarget } from "./naming.ts";
 import { namingPromptVersion } from "./prompts/naming.ts";
 import { ASK_CONVERSATION_SCHEMA, createAskFavorites, restoreSavedSession } from "./favorites.ts";
 import { createConversationHistory } from "./history-files.ts";
+import { connectionDifference } from "./connection-hint.ts";
+import type { SavedConnection } from "./connection-hint.ts";
 import type { HistoryPort } from "../history/queue.ts";
 import type { HistorySource } from "../history/source.ts";
 import type { SavedConversation } from "./favorites.ts";
@@ -437,6 +439,15 @@ export function createAsk(deps: {
           systemPreferences(preferencePaused.value ? "" : settings.value.preference),
         ] as const,
     );
+  /** The connection a conversation reopened from its history file last used; cleared by 保持当前, a switch or a send. */
+  const lastConnections = new Map<string, SavedConnection>(), hintRevision = shallowRef(0);
+  const connectionHint = computed(() => {
+    void hintRevision.value;
+    const saved = lastConnections.get(conversationId.value), list = reasoningConnections(routing.value);
+    const now = list.find(c => c.id === settings.value.connectionId);
+    return connectionDifference(saved, { name: now?.name ?? "", model: settings.value.model }, list, id => settings.value.models[id] ?? []);
+  });
+  function dismissHint() { if (lastConnections.delete(conversationId.value)) hintRevision.value++; }
 
   let sequence = 0,
     controller: AbortController | null = null,
@@ -1134,6 +1145,8 @@ export function createAsk(deps: {
   /** One controller covers pre-send compaction, persistence and the following answer. */
   async function dispatch(text: string, options: SendOptions, provider: ReturnType<typeof createProvider>) {
     const owner = conversations.current, abort = new AbortController(), fromTray = options.attachments === undefined;
+    // Sending continues on the current connection: the reopened conversation's earlier one no longer matters.
+    if (lastConnections.delete(owner.id)) hintRevision.value++;
     const selected = [...(options.attachments ?? tray.value)], pool = owner.scope.attachments;
     const typedAnchor = [...text.matchAll(idPattern)][0]?.[0];
     const selectedAnchor = typedAnchor ?? (options.anchor !== undefined ? options.anchor : anchor.value);
@@ -1792,6 +1805,7 @@ export function createAsk(deps: {
       if (disposed || conversations.get(id)) return false;
       stash(); makeRoom();
       if (conversations.adopt(restoreRecord(record, new Map(), false)) === "limit") { deps.ui.toast(LIMIT_NOTICE, "err"); return false; }
+      if (record.connection) { lastConnections.set(id, record.connection); hintRevision.value++; }
       load(); syncPictureResources();
       return true;
     } catch (error) { if (!disposed) deps.ui.toast(`打开历史会话失败：${message(error)}`, "err"); return false; }
@@ -2139,6 +2153,18 @@ export function createAsk(deps: {
     /** Where conversations are written, why not, and how many wait in memory. */
     historyStatus: computed(() => ({ target: conversationHistory.target.value, pending: conversationHistory.pending.value })),
     openConversation,
+    /** 「这段对话上次用的是 …」: the reopened conversation's last connection when it differs from the current choice. */
+    connectionHint,
+    /** 保持当前: the hint goes away and the current connection stays. */
+    keepConnection: dismissHint,
+    /** 切换过去: only to a found connection whose picks hold the saved model; never sends anything. */
+    async useSavedConnection() {
+      const target = connectionHint.value?.target;
+      if (!target) return false;
+      await preferences.set(names.ask, withModel(settings.value, target.connectionId, target.model));
+      dismissHint();
+      return true;
+    },
     /** The ask section of history/index.json of the history target, newest first. */
     historySummaries: conversationHistory.summaries,
     /** Writes the current conversation (typically a favorite, which is not migrated) as a history file now. */

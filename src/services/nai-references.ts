@@ -58,6 +58,8 @@ export function createNaiReferences(databases: () => Databases, data: DataLease)
       const url = urls.get(id); if (url) { URL.revokeObjectURL(url); urls.delete(id); }
     } },
     original: (id: string) => !!assets.get(id)?.blob,
+    /** Known here, with its source image or (Vibe) only its encodings. */
+    has: (id: string) => assets.has(id),
     /** The stored source image of an asset (its id is the content sha256); null for encoding-only Vibes. */
     source: (id: string) => assets.get(id)?.blob ?? null,
     pending: (r: NaiReference, model: string) => !encodings.has(encodingKey(model,r.assetId,r.information)),
@@ -90,6 +92,14 @@ export function createNaiReferences(databases: () => Databases, data: DataLease)
       const imported: ReferenceAsset[] = [];
       for (const file of files) imported.push(await asset(file));
       await persist(imported, []); return imported.map(a => row(a.id,kind,model));
+    },
+    /** Source images stored back under their content id (a history refill); returns the ids now known. */
+    async restoreSources(blobs: readonly Blob[]) {
+      await ready();
+      const imported: ReferenceAsset[] = [];
+      for (const blob of blobs) { try { imported.push(await asset(blob)); } catch { /* Not a decodable image: stays missing. */ } }
+      if (imported.length) await persist(imported, []);
+      return imported.map(a => a.id);
     },
     /** Called only inside runTask. Each completed paid encoding commits before the next request. */
     async prepare(plan: ReferencePlan, model: string, signal: AbortSignal, encode: (image: string, information: number) => Promise<string>): Promise<PreparedReferences> {

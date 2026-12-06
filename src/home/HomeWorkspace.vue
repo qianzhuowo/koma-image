@@ -3,6 +3,7 @@ import { computed, shallowRef, watch } from 'vue';
 import HomeHead from './HomeHead.vue';
 import HomeEmpty from './HomeEmpty.vue';
 import HomeImage from './HomeImage.vue';
+import HomeResume from './HomeResume.vue';
 import AppIcon from '../shared/AppIcon.vue';
 import RepoLink from '../shared/RepoLink.vue';
 import { draftView } from '../ask/draft/view.ts';
@@ -129,7 +130,7 @@ watch(dock, clearDrop);
               <div class="home-facts"><span v-if="meta(lead)">{{ meta(lead) }}</span><span v-if="lead.status && !leadDraft && !/^第 \d+ 轮$/.test(lead.status)" class="home-status"><i></i>{{ lead.status }}</span></div>
             </div>
             <div v-if="recent.length" class="home-recent"><button v-for="(p, index) in recent" :key="index" type="button" :aria-label="`查看最近图片 ${index + 1}`" :style="{ width: `${ratio(p) * thumbHeight}px`, height: `${thumbHeight}px` }" @click="enter(lead, p, $event)"><img :draggable="p.kind !== 'preview'" @dragstart="dragPicture($event, p)" :src="source(p)" alt="" /></button></div>
-            <div class="home-lead-foot"><button v-if="leadDraft" class="home-draft" type="button" @click="ask.show()"><i></i><b>草稿待确认</b><span>{{ leadDraft.plan.title }}</span><small>+{{ leadDraft.diff.added }} −{{ leadDraft.diff.removed }}</small></button><button class="btn btn-primary home-continue" type="button" @click="resume">{{ continueLabel }}<kbd><AppIcon name="i-enter" /></kbd></button></div>
+            <div class="home-lead-foot"><HomeResume /><button v-if="leadDraft" class="home-draft" type="button" @click="ask.show()"><i></i><b>草稿待确认</b><span>{{ leadDraft.plan.title }}</span><small>+{{ leadDraft.diff.added }} −{{ leadDraft.diff.removed }}</small></button><button class="btn btn-primary home-continue" type="button" @click="resume">{{ continueLabel }}<kbd><AppIcon name="i-enter" /></kbd></button></div>
           </div>
         </article>
         <div v-if="others.length" class="home-other-lines">

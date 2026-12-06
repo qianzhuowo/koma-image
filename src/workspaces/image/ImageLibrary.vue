@@ -9,13 +9,17 @@ import HistoryRetrospectMenu from "../../ask/retrospect/HistoryRetrospectMenu.vu
 import AppIcon from "../../shared/AppIcon.vue";
 import PopoverMenu from "../../shared/ui/PopoverMenu.vue";
 import WaveHost from "./WaveHost.vue";
+import RefillMenu from "./RefillMenu.vue";
+import { useRefill } from "./use-refill.ts";
+import { canReuseDrawingParams } from "../../domain/image-origin.ts";
 import { stripBar } from "./library-strip";
 import { useAsk } from "../../app/ask";
 const props = defineProps<{ horizontal?: boolean; mobile?: boolean; compact?: boolean; collapsed?: boolean; trayTarget?: HTMLElement | null }>();
 const emit = defineEmits<{ browse: []; expand: [open: boolean] }>();
 const { image } = useShell(), { drawing, view } = useDrawing();
 const expanded = computed(() => props.horizontal || image.historyOpen);
-const ask = useAsk();
+const ask = useAsk(), { refill } = useRefill();
+const canRefill = (item: HistoryRecord) => item.params.tool !== "upscale" && canReuseDrawingParams(item.params);
 const folded = computed(() => props.horizontal ? !!props.collapsed || !!props.compact : !image.historyOpen);
 const mobileDialog = shallowRef<HTMLDialogElement | null>(null), mobileToggle = shallowRef<HTMLButtonElement | null>(null);
 const mobileHead = shallowRef<HTMLElement | null>(null), mobileActions = shallowRef<HTMLElement | null>(null), mobileTray = shallowRef<HTMLElement | null>(null);
@@ -313,7 +317,7 @@ async function preview(item: HistoryRecord, e: Event) {
           >×</span
         >
       </button>
-
+      <div v-if="expanded && canRefill(item)" class="library-refill"><RefillMenu :id="`libraryRefill-${item.id}`" @choose="refill(() => item.params, $event)" /></div>
       </div>
       <button v-if="group.key === 'older' && olderOpen && olderCount < older.length" class="history-section history-more" type="button" @click="olderCount += 60">更多历史 · {{ older.length - olderCount }}</button>
       </template>
@@ -452,6 +456,10 @@ async function preview(item: HistoryRecord, e: Event) {
 .library-ask-id small { color: var(--fg-3); font-size: inherit; }
 .library-item { position: relative; flex: none; min-width: 0; }
 .library-item > .tile { display: block; }
+/* Refill sits opposite the delete mark; revealed like it, kept while its menu is open. */
+.library-refill { position: absolute; top: 3px; left: 3px; z-index: 2; opacity: 0; transition: opacity var(--t1) var(--e); }
+.library-item:is(:hover, :focus-within) .library-refill, .library-refill:has([aria-expanded="true"]) { opacity: 1; }
+@media (pointer: coarse) { .library-refill { opacity: 1; } }
 /* The favourite star's chip, on the same bottom row; the top of a portrait stays clear. */
 .library-ask-id {
   position: absolute; bottom: 5px; left: 5px; z-index: 1;
