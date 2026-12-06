@@ -25,7 +25,7 @@ import { chatOptions } from "../../services/chat";
 import { chatOptionLabel } from "../../domain/chat-options";
 import { names } from "../../storage/names";
 import { quoteLabel } from "../../domain/quote";
-import WorkspaceSwitch from "../../shared/WorkspaceSwitch.vue";
+import BrandButton from "../../shared/BrandButton.vue";
 import WalletDisplay from "../../shared/WalletDisplay.vue";
 import ThemeToggle from "../../shared/ThemeToggle.vue";
 import AppIcon from "../../shared/AppIcon.vue";
@@ -467,7 +467,7 @@ onDeactivated(() => {
 <template>
   <div class="chat-app" id="chatApp" data-workspace-root="chat" :class="{ 'chat-collaboration': coCreate, 'canvas-collaboration': coCreate, 'chat-panel-collapsed': coCreate && !layout.trayHeld.value, 'chat-panel-compact': stageCovered, 'chat-drawer-open': coCreate && shell.chat.sidebarOpen, 'canvas-sheet': sheetMode }" :data-sheet-pane="sheetMode ? layout.shownPanel.value || undefined : undefined" :data-detent="sheetMode ? layout.detent.value : undefined" :style="coCreate ? { '--canvas-ask-width': `${layout.ratio.value * 100}%` } : undefined" :inert="askFullscreen || !!photopea.task.value">
     <header class="topbar" :hidden="coCreate">
-      <Teleport :to="navFloat || 'body'" :disabled="!coCreate || !navFloat"><WorkspaceSwitch workspace="chat" :compact="coCreate" /></Teleport><button
+      <Teleport :to="navFloat || 'body'" :disabled="!coCreate || !navFloat"><BrandButton workspace="chat" :compact="coCreate" /></Teleport><button
         class="ibtn rail-toggle"
         type="button"
         :aria-label="shell.chat.railCollapsed ? '展开侧栏' : '收起侧栏'"

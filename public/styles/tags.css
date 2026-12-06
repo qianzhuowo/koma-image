@@ -18,12 +18,12 @@
 .tags-body .ask-island,
 .tags-body > .toasts { --bar-h: 0px; }
 /* The collapsed ASK launcher occupies the outermost 60px on the right. */
-.tags-nav { position: fixed; top: 12px; right: 72px; left: 16px; z-index: var(--z-sticky); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.tags-nav { position: fixed; top: 12px; right: 72px; left: calc(16px + var(--nav-inset)); z-index: var(--z-sticky); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
 .tags-nav > * { pointer-events: auto; }
-.tags-nav :is(.switcher, .theme-toggle) { margin: 0; background: var(--raised); border: 1px solid var(--line-2); box-shadow: var(--sh-1); }
-.tags-nav .switcher:hover,
+.tags-nav :is(.brand-button, .theme-toggle) { margin: 0; background: var(--raised); border: 1px solid var(--line-2); box-shadow: var(--sh-1); }
+.tags-nav .brand-button:hover,
 .tags-nav .theme-toggle:hover,
-.tags-nav .switcher[aria-expanded="true"] { background: var(--hover); }
+.tags-nav .brand-button[aria-expanded="true"] { background: var(--hover); }
 /* Canvas collaboration BETA: the compact workspace mark (its own glass) and a glass appearance island
    matching the ASK launcher beside it (40px, 12px corners). */
 .tags-nav.is-beta .theme-toggle { width: 40px; height: 40px; background: var(--glass-bg); border-radius: 12px; backdrop-filter: blur(var(--glass-blur)); }
@@ -74,7 +74,7 @@
   top: 0;
   left: 50%;
   z-index: -1;
-  width: calc(100vw - var(--tag-reserve, 0px));
+  width: calc(100vw - var(--tag-reserve, 0px) - var(--nav-inset));
   height: min(1040px, 115vh);
   max-height: 100%;
   content: "";

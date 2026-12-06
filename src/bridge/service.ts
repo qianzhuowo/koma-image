@@ -28,9 +28,10 @@ import { HISTORY_DIR, refPath, removableProjectPath, writableProjectPath } from 
 import type { RefCatalog } from "./refs.ts";
 import type { MetadataCache } from "./project/scan.ts";
 import { emptyRefs } from "../ask/reference-source.ts";
-import { createDefaultProject, historyRoot } from "./default-project.ts";
+import { createDefaultProject, DEFAULT_FOLDER_KEY, historyRoot } from "./default-project.ts";
 import { isDesktop } from "../desktop/fetch.ts";
 import type { HistoryPort } from "../history/queue.ts";
+import type { HistorySource } from "../history/source.ts";
 import { desktopWorkdir } from "../desktop/workdir.ts";
 
 type DirectoryReader = { id: string; root: FileSystemDirectoryHandle; signal: AbortSignal; abort: AbortController };
@@ -444,6 +445,36 @@ function writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
   const historyPort: HistoryPort = { target: history, write: writeHistory,
     read: (projectId, path) => { try { return historySession(projectId, path).driver.snapshot(path); } catch (e) { return Promise.reject(e); } },
     list: (projectId, path, folders) => { try { return historySession(projectId, path).driver.list(path, folders); } catch (e) { return Promise.reject(e); } } };
+  const historyOnly = (path: string) => { if (refPath(path)[0] !== HISTORY_DIR) throw new Error("只能读取 history/ 下的文件"); };
+  /** What the side bar browses: a project open read-only (read straight from its folder, no writer lock), else the history target. */
+  const historyBrowse = computed<HistorySource | null>(() => {
+    void mountRevision.value;
+    const target = history.value, source = phase.value === "readonly" ? reader : null;
+    if (source) {
+      const driver = fileDriver(source.root), label = project.value?.title || directory.value;
+      const guarded = <T>(path: string, work: () => Promise<T>) => { try { historyOnly(path); } catch (e) { return Promise.reject(e); } return readWhileMounted(source.signal, work); };
+      return { key: `readonly:${source.id || label}`, label, live: false, reason: writeIssue.value,
+        read: path => guarded(path, () => driver.snapshot(path)), list: (path, folders) => guarded(path, () => driver.list(path, folders)) };
+    }
+    const id = target.projectId;
+    if (!id) return null;
+    return { key: id, label: target.label, live: true, reason: "", read: path => historyPort.read(id, path), list: (path, folders) => historyPort.list(id, path, folders) };
+  });
+  /** Project folders this browser registered, newest first; the default working folder is listed on its own. */
+  const recentProjects = shallowRef<readonly Mount[]>([]);
+  async function loadRecent() {
+    const [all, folder] = await Promise.all([storage.read<Mount[]>("directories"), storage.read<Mount>(DEFAULT_FOLDER_KEY)]);
+    recentProjects.value = (all ?? []).filter(entry => entry.id !== folder?.id).reverse();
+  }
+  /** Mounts a registered project; call inside the click so the permission prompt keeps user activation. */
+  function mountRecent(entry: Mount) {
+    const asked = entry.handle.requestPermission({ mode: "readwrite" }).catch(() => "denied" as PermissionState);
+    return operation(async () => {
+      await asked;
+      await storage.put("active", entry);
+      await activate(entry);
+    }, e => { directoryError(e); deps.ui.toast(`挂载企划失败：${message(e)}`, "err"); });
+  }
   const disconnectHistory = ask.connectHistory(historyPort), disconnectImages = drawing.connectHistory(historyPort);
   const stopNotice = watch(() => fallback.state.value.notice, notice => {
     if (!notice || notice === lastNotice) return;
@@ -475,6 +506,11 @@ function writeProjectFiles(projectId: string, files: readonly ProjectWrite[]) {
     /** Where history is written now and why not; pass `projectId` to writeProjectFiles. */
     historyTarget: history,
     historyRoot: () => history.value,
+    /** The history the side bar lists: the history target, or a project mounted read-only. */
+    historyBrowse,
+    recentProjects, loadRecent, mountRecent,
+    /** The mounted project's identity, for marking it among recent projects. */
+    mountedId: computed(() => { void mountRevision.value; void phase.value; return mount?.id ?? null; }),
     pickDefaultFolder,
     /** Desktop: the default project is an ordinary folder picked with the native dialog; never browser storage. */
     desktopFolder: fallback.native,

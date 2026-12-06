@@ -107,6 +107,10 @@ Koma 字标在亮色中为纯墨蓝，方块保留品牌紫，形状与字体不
 | `src/shared/HighlightInput.vue` | 高亮宿主与镜像指标采用普通样式块，自动补全采用 scoped 样式块；详见下文 |
 | `src/shared/ToastList.vue` | Toast 的 scoped 外观、动画、局部底色、移动布局及减少动效下的真实计时例外；车间通知避开 ASK 的启动图标、结果胶囊与窗口操作 |
 | `src/shared/ConfirmSheet.vue` | 确认内容与脚注的 scoped 规则；通用 modal 框架仍由 ui 管理 |
+| `src/navigation/NavigationBar.vue` | 活动栏、侧栏外框、拖宽手柄与窄屏抽屉（含遮罩与抽屉内设置入口）的 scoped 样式；工作区的左侧让位只通过 `--nav-inset`（`tokens.css` 缺省 0，由 `navigation/service.ts` 写入），`base.css` 的 body、`editor.css` 的独立编辑页与 `tags.css` 的固定导航各读一次，不加其他全局补丁 |
+| `src/navigation/WorkspacesView.vue`、`ExplorerView.vue`、`ConversationsView.vue`、`ImagesView.vue` | 四个侧栏视图各自的 scoped 列表样式：工作区行、最近企划与默认企划（文件树复用 `bridge/project/ProjectFileTree.vue`）、历史对话行与翻页、生图历史日期分组网格与原图只读弹窗；数据只来自 ASK、绘图和 bridge 服务，状态与分页规则归 `navigation/state.ts` |
+| `src/shared/BrandButton.vue` | 各工作区左上品牌按钮的结构（标识、字标、副标）；全局 `.brand-button` 外观仍在 `ui.css`，TAGS 尺寸在 `tags.css`。宽屏点击打开设置，活动栏浮动时作为浮岛打开导航抽屉 |
+| `src/sprites/SpritePlan.vue` | 立绘表情列表方案审阅（逐条保留／修改／删除／新增、接受与撤销）的 scoped 样式；立绘工作区布局仍归 `SpritesWorkspace.vue` |
 | `src/workspaces/image/EmptyStage.vue` | 空白页的 scoped 布局与说明；品牌子组件的字形样式用明确的 `:deep()` 保留 |
 | `src/ask/AskDrawer.vue` | ASK 五态透明容器、磨砂材质的局部别名、胶囊基线、窗口及响应式边界；材质颜色由 tokens 管理，图标整数网格与呼吸归 `AskMark.vue`，紧凑草稿归 `DraftCard.vue`，输入与消息的透明底归各自组件；车间不挤压工作区布局，HOME 停靠与手机端全屏共用该组件的实色表面，背景交互由工作区模板随全屏状态隔离 |
 | `src/ask/AskStream.vue` | 提问气泡与右对齐、消息间距、正文对比度和行高、复制／编辑／分支操作及候选图片；工具摘要与明细的私有样式归 `AskToolGroup.vue`，抽取工具组件时保留消息布局规则 |
@@ -128,7 +132,7 @@ NAI 提示词内底栏归 `NaiPromptOptions.vue`，档位菜单归 `NaiSelect.vu
 
 组件私有规则归对应 Vue，不保留第二份全局副本。
 
-通用菜单的表面、行高、状态、分组标题、右侧附注、分隔线与入场写在 `controls.css`；`switch-menu`（ui）、`conv-menu`／`model-panel`（chat）、`conn-menu`（settings）与各组件菜单只保留宽度、定位和特殊部件，例如画板行内 ⋯ 与底栏、模型分组、编辑参数输入。EDIT 画布工具弹窗的玻璃材质例外统一归 `editor.css` 的 `.editor-flyout`，与底部工具胶囊共用表面。ASK 浮层以 `--glass-pop-*` 替换普通菜单表面，行状态仍取共享规则；ASK 与原有任务菜单在触屏保持 32px 行的例外由 `PopoverMenu.vue` 的 `compact` 属性启用。
+通用菜单的表面、行高、状态、分组标题、右侧附注、分隔线与入场写在 `controls.css`；`conv-menu`／`model-panel`（chat）、`conn-menu`（settings）与各组件菜单只保留宽度、定位和特殊部件，例如画板行内 ⋯ 与底栏、模型分组、编辑参数输入。EDIT 画布工具弹窗的玻璃材质例外统一归 `editor.css` 的 `.editor-flyout`，与底部工具胶囊共用表面。ASK 浮层以 `--glass-pop-*` 替换普通菜单表面，行状态仍取共享规则；ASK 与原有任务菜单在触屏保持 32px 行的例外由 `PopoverMenu.vue` 的 `compact` 属性启用。
 
 外部协同目录标签归 `src/bridge/DirectoryChip.vue`，锚定菜单的定位和焦点清理归 `shared/ui/PopoverMenu.vue`；ASK 内通过 `AskMenu.vue` 注册关闭层，HOME 直接使用通用菜单，材质取共享菜单；手动 JSON 兜底归 `BridgeSettings.vue`，在已有设置 ASK 页面内复用共享设置行。无资料选择或独立导出弹窗。
 
@@ -302,6 +306,7 @@ npm run check
 | `ChatWorkspace.vue`、`chat-canvas.css` | CHAT 宿主、悬浮入口、会话抽屉和台面滤罩；`ContextPanel.vue` 的 embedded 模式由 `open` 属性控制，不触发模态聚焦；楼层内容仍归 `chat.css` |
 | `tokens.css` 的 `--composer-*` | CHAT（`chat.css` 的 `.chat-composer`）与 ASK（`AskComposer`、`AskSend`、`AskModelPicker`、`DirectoryChip`）输入栏共用的外壳尺寸；改规格只改令牌，不在任一方覆盖另一方的样式 |
 | `CompactLayoutNotice.vue` | 应用级窄屏建议，读取同一模式偏好；不刷新、复制工作区或叠加已有模态层 |
+| `navigation/service.ts`、`NavigationBar.vue` | 协创（`dockedCanvas` 不为空）或窄于 1080px 时活动栏浮动、侧栏成抽屉；抽屉与协创 `panel` 互斥（打开抽屉在紧凑布局下置空 `panel`、ASK 全屏时先收起 ASK；`panel` 有值或 ASK 全屏时关闭抽屉），不另设面板状态 |
 | `HomeHead.vue`、`TagsWorkspace.vue`、`AskDrawer.vue` | HOME／TAGS 读取同一 BETA 偏好，用根作用域与 `data-beta` 切换角落岛及停靠材质，保持各自布局 |
 | `SettingsOverlay.vue`、`settings.css` 末尾「Canvas collaboration (BETA)」 | 打开设置时读取 BETA 偏好（`beta` 快照）并挂 `is-beta`／`canvas-collaboration`；`.set-home` 平时 `display: contents`，BETA 时成为返回岛；分组岛复用 `CanvasPanelSwitch`（`meta` 显示数量）；scoped 载入 `canvas-surface.css` 提供玻璃变量，设置旁的三个弹窗由宿主传入类，设置内的弹窗继承；弹窗材质与进场按 `.modal.set-ui:is(.canvas-collaboration, .settings.is-beta *)` 归设置样式，关闭同步退出 |
 

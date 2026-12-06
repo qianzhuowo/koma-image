@@ -3,8 +3,10 @@
 
 html, body { height: 100%; }
 
+/* The activity bar column and open side bar (src/navigation) take the left edge; fixed workspace roots offset by the same variable. */
 body {
   margin: 0;
+  padding-left: var(--nav-inset);
   background: var(--canvas);
   color: var(--fg);
   font: var(--fw-regular) var(--fz-sm)/1.5 var(--sans);

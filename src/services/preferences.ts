@@ -11,6 +11,7 @@ export function createPreferences(
     names.workdirPrompted,
     names.home,
     names.imageLayout,
+    names.sidebar,
     names.chatSettings,
     names.chatCurrent,
     names.chatRail,

@@ -27,7 +27,7 @@ import {
 } from "../../domain/tags.ts";
 import type { TagItem, CartTag } from "../../domain/tags.ts";
 import { copyText } from "../../shared/files";
-import WorkspaceSwitch from "../../shared/WorkspaceSwitch.vue";
+import BrandButton from "../../shared/BrandButton.vue";
 import ThemeToggle from "../../shared/ThemeToggle.vue";
 import WaveMark from "../../shared/WaveMark.vue";
 import AppIcon from "../../shared/AppIcon.vue";
@@ -326,7 +326,7 @@ function turn(next: number) {
 </script>
 <template>
   <header class="tags-nav" :class="{ 'is-beta': collaboration.enabled.value, 'canvas-collaboration': collaboration.enabled.value }" :inert="askFullscreen">
-    <WorkspaceSwitch workspace="tags" :compact="collaboration.enabled.value" />
+    <BrandButton workspace="tags" :compact="collaboration.enabled.value" />
     <ThemeToggle />
   </header>
   <main class="tags-main" :class="{ 'canvas-collaboration': collaboration.enabled.value }" data-workspace-root="tags" :data-state="view" :data-side="side" :inert="askFullscreen">

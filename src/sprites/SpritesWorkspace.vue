@@ -5,7 +5,7 @@ import { useDrawing } from '../app/drawing.ts';
 import { useSprites } from '../app/sprites.ts';
 import { useWorkspaceLifecycle } from '../app/workspace-lifecycle.ts';
 import { message } from '../app/ui.ts';
-import WorkspaceSwitch from '../shared/WorkspaceSwitch.vue';
+import BrandButton from '../shared/BrandButton.vue';
 import ThemeToggle from '../shared/ThemeToggle.vue';
 import DirectoryChip from '../bridge/DirectoryChip.vue';
 import SpriteReview from './SpriteReview.vue';
@@ -90,7 +90,7 @@ function reroll() {
 </script>
 <template>
   <header class="sprites-nav">
-    <WorkspaceSwitch workspace="sprites" />
+    <BrandButton workspace="sprites" />
     <div class="sprites-nav-end"><DirectoryChip /><ThemeToggle /></div>
   </header>
   <main class="sprites-main" data-workspace-root="sprites">

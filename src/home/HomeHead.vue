@@ -3,7 +3,7 @@ import { computed, shallowRef, onActivated, onDeactivated, onBeforeUnmount, watc
 import WaveMark from '../shared/WaveMark.vue';
 import AppIcon from '../shared/AppIcon.vue';
 import ThemeToggle from '../shared/ThemeToggle.vue';
-import WorkspaceSwitch from '../shared/WorkspaceSwitch.vue';
+import BrandButton from '../shared/BrandButton.vue';
 import DirectoryChip from '../bridge/DirectoryChip.vue';
 import AskSend from '../ask/AskSend.vue';
 import AskActivity from '../ask/AskActivity.vue';
@@ -18,12 +18,16 @@ import { useDrawing } from '../app/drawing.ts';
 import { useChat } from '../app/chat.ts';
 import { useEditor } from '../app/editor.ts';
 import { useHome } from '../app/home.ts';
+import { useNavigation } from '../navigation/service.ts';
 import { useUi, message } from '../app/ui.ts';
 const { home } = useHome();
 const ask = useAsk(), { router } = useShell(), { drawing } = useDrawing(), { chat } = useChat(), { editor } = useEditor(), ui = useUi();
 const { shown, mode, note, summary, outcome, latest, compactDraft, dismiss, canvas } = useAskPresentation();
 /* Canvas collaboration BETA: HOME joins the workshops' corner islands (workspace mark, glass settings). */
 const beta = canvas.enabled;
+/* The brand island: BETA's corner mark, and the floating activity bar below 1080px. */
+const navigation = useNavigation();
+const island = computed(() => beta.value || navigation.floating.value);
 const tone = computed(() => mode.value === 'run' || mode.value === 'done' ? mode.value : compactDraft.value ? 'draft' : latest.value?.status === 'failed' || latest.value?.status === 'stopped' ? latest.value.status : 'ok');
 const dropping = shallowRef(false);
 defineProps<{ empty: boolean }>();
@@ -76,9 +80,9 @@ function key(event: KeyboardEvent) {
 }
 </script>
 <template>
-  <header class="home-head" :class="{ 'is-row': shown, 'is-empty': empty && !shown, 'is-beta': beta }">
+  <header class="home-head" :class="{ 'is-row': shown, 'is-empty': empty && !shown, 'is-beta': beta, 'is-island': island }">
     <div class="home-bar">
-      <div v-if="beta" class="home-switch"><WorkspaceSwitch workspace="home" compact /></div>
+      <div v-if="island" class="home-switch"><BrandButton workspace="home" compact /></div>
       <h1 class="home-brand" aria-label="Koma HOME"><WaveMark surface="home" /><span class="home-word"><span class="brand-title">Koma</span><span class="brand-subtitle">HOME</span></span></h1>
       <div id="homeEntryDock" v-show="shown"></div>
       <div class="home-settings"><DirectoryChip v-if="!shown" home /><i v-if="!shown" aria-hidden="true"></i><ThemeToggle /><button type="button" class="ibtn" aria-label="设置" title="设置" @click="router.openOverlay('settings')"><AppIcon name="i-settings" /></button></div>
@@ -225,7 +229,7 @@ function key(event: KeyboardEvent) {
 .is-beta .home-settings > .ibtn { border-radius: 7px; }
 .home-head.is-empty .home-switch { position: absolute; top: 32px; left: 0; }
 @media (max-width: 860px) { .home-head.is-empty .home-switch { top: 24px; } }
-@media (min-width: 561px) { .home-head.is-beta:not(.is-row, .is-empty) .home-switch { grid-column: 1; grid-row: 1; justify-self: start; } }
+@media (min-width: 561px) { .home-head.is-island:not(.is-row, .is-empty) .home-switch { grid-column: 1; grid-row: 1; justify-self: start; } }
 .home-head.is-beta.is-row .home-brand { display: none; }
 @media (max-width: 560px) { .home-head.is-beta:not(.is-empty) .home-brand { display: none; } }
 </style>

@@ -82,10 +82,13 @@ async function open(path = "/#/image", prepare = async () => {}) {
   await page.waitForSelector("[data-workspace-root]");
   return { page, context, errors, external, scripts };
 }
+/** Through the activity bar's 工作区 view; pressing the icon again folds the side bar back. */
 async function switchTo(page, id) {
-  await page.locator(".switcher:visible").click();
-  await page.locator(`.switch-menu:popover-open a[href='#/${id}']`).click();
+  const view = page.getByRole("navigation", { name: "活动栏" }).getByRole("button", { name: "工作区", exact: true });
+  await view.click();
+  await page.locator(`.nav-workspaces a[href='#/${id}']`).click();
   await page.waitForSelector(`[data-workspace-root='${id}']`);
+  await view.click();
 }
 async function clean(result) {
   assert.deepEqual(result.errors, [], "no runtime or resource errors");
@@ -137,11 +140,7 @@ test("[core] single document, cached drafts and nodes, back/forward, and global 
   );
   await page.goForward();
   await page.waitForSelector("#tagSearch");
-  await page.locator(".switcher:visible").click();
-  await page
-    .locator(".switch-menu:popover-open")
-    .getByRole("button", { name: /^设置/ })
-    .click();
+  await page.locator(".brand-button:visible").click();
   await page.waitForSelector("#settingsPanel[open]");
   await page.getByRole("button", { name: "安全与备份", exact: true }).click();
   assert.match(page.url(), /#\/tags\/settings\/security$/);
@@ -151,7 +150,7 @@ test("[core] single document, cached drafts and nodes, back/forward, and global 
   await page.waitForSelector("#settingsPanel[open]", { state: "hidden" });
   assert.equal(
     await page
-      .locator(".switcher")
+      .locator(".brand-button")
       .evaluate((node) => node === document.activeElement),
     true,
   );
@@ -178,7 +177,7 @@ test("[core] single document, cached drafts and nodes, back/forward, and global 
       dbs: (await indexedDB.databases()).map((db) => db.name).sort(),
     })),
     {
-      local: ["koma.chat.rail.v1", "koma.home.v1", "koma.prefs.v1", "koma.tag.categories.v1"],
+      local: ["koma.chat.rail.v1", "koma.home.v1", "koma.prefs.v1", "koma.sidebar.v1", "koma.tag.categories.v1", "koma.workdir.prompted.v1"],
       session: [],
       dbs: ["koma-ask", "koma-bridge", "koma-chat", "koma-handoff", "koma-home", "koma-image-favorites", "koma-layer", "koma-slate"],
     },
@@ -312,13 +311,11 @@ test('deferred panels stay cold at startup; late settings loading respects navig
     await page.waitForSelector('#settingsPanel', { state: 'attached' });
     assert.equal(await page.locator('#settingsPanel').evaluate(dialog => dialog.open), false);
     const dialog = await page.locator('#settingsPanel').elementHandle();
-    await page.locator('.switcher:visible').click();
-    await page.locator('.switch-menu:popover-open').getByRole('button', { name: /^设置/ }).click();
+    await page.locator('.brand-button:visible').click();
     await page.waitForSelector('#settingsPanel[open]');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#settingsPanel[open]', { state: 'hidden' });
-    await page.locator('.switcher:visible').click();
-    await page.locator('.switch-menu:popover-open').getByRole('button', { name: /^设置/ }).click();
+    await page.locator('.brand-button:visible').click();
     await page.waitForSelector('#settingsPanel[open]');
     assert.equal(await dialog.evaluate(node => node === document.querySelector('#settingsPanel')), true);
     assert.equal(scripts.filter(path => /\/SettingsOverlay-/.test(path)).length, 1);
@@ -340,8 +337,7 @@ for (const extension of ['js', 'css']) {
         failures++;
         await route.fulfill({ status: 404, contentType: 'text/plain', body: 'missing build asset' });
       });
-      await page.locator('.switcher:visible').click();
-      await page.locator('.switch-menu:popover-open').getByRole('button', { name: /^设置/ }).click();
+      await page.locator('.brand-button:visible').click();
       await page.getByRole('alert').filter({ hasText: '设置资源加载失败' }).waitFor({ timeout: 4000 });
       await page.waitForURL('**/#/edit');
       assert.ok(failures > 0);
@@ -350,8 +346,7 @@ for (const extension of ['js', 'css']) {
       assert.equal(await editor.evaluate(node => node === document.querySelector('#imageEditor')), true);
       await switchTo(page, 'image');
       assert.equal(await page.locator('#prompt').inputValue(), '保留未提交的工作');
-      await page.locator('.switcher:visible').click();
-      await page.locator('.switch-menu:popover-open').getByRole('button', { name: /^设置/ }).click();
+      await page.locator('.brand-button:visible').click();
       await page.waitForURL('**/#/image');
       await page.getByRole('alert').filter({ hasText: '设置资源加载失败' }).waitFor();
       assert.equal(await page.locator('#settingsPanel[open]').count(), 0, 'reopening must not skip the failed CSS preload');
@@ -414,7 +409,7 @@ test('built-in icons remain local and available while the external SVG sprite is
   for(const workspace of ['chat','image','chat']) {
    await page.evaluate(workspace=>location.hash=`#/${workspace}`,workspace);
    await page.locator(`[data-workspace-root='${workspace}']:visible`).waitFor();
-   assert.equal(await page.locator('.switcher:visible .brand-mark use').getAttribute('href'),`#mk-${workspace}`);
+   assert.equal(await page.locator('.brand-button:visible .brand-mark use').getAttribute('href'),`#mk-${workspace}`);
    assert.equal(await page.locator(`symbol[id='mk-${workspace}']`).count(),1);
    assert.ok(await page.locator('#i-close').innerHTML());
   }

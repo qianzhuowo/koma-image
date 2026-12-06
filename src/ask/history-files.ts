@@ -5,6 +5,7 @@ import { HISTORY_INDEX, HistoryIndexError, readSection, rebuiltSection, updateSe
 import { createHistoryQueue } from "../history/queue.ts";
 import { pageRecordIds } from "../history/references.ts";
 import type { HistoryPort } from "../history/queue.ts";
+import type { HistorySource } from "../history/source.ts";
 import { ASK_CONVERSATION_SCHEMA } from "./favorites.ts";
 import type { SavedConversation } from "./favorites.ts";
 
@@ -94,7 +95,7 @@ export const indexWith = (text: string | null, summary: AskSummary) => updateSec
 export const indexWithout = (text: string | null, id: string) => updateSection<AskSummary>(text, SECTION, validSummary, rows => rows.filter(s => s.id !== id));
 export const rebuiltIndex = (text: string | null, summaries: readonly AskSummary[]) => rebuiltSection(text, SECTION, order([...summaries]));
 /** Summaries read from the files themselves, for a missing or damaged ask section. */
-export async function scanConversations(port: HistoryPort, projectId: string) {
+export async function scanConversations(port: Pick<HistoryPort, "read" | "list">, projectId: string) {
   const found: AskSummary[] = [];
   for (const name of await port.list(projectId, ASK_DIR)) {
     if (!name.endsWith(".json")) continue;
@@ -161,7 +162,13 @@ export function createConversationHistory(options: {
     /** Written to the current target and nothing newer waiting. */
     saved: (id: string) => !queue.has(id) && !!queue.loaded() && summaries.value.some(s => s.id === id),
     flush: queue.flush,
-    async open(id: string) {
+    /** Reads a conversation from the history target, or from `from` (a project the side bar browses read-only). */
+    async open(id: string, from?: Pick<HistorySource, "read">) {
+      if (from) {
+        const blob = await from.read(conversationFile(id));
+        if (!blob) throw new Error("历史文件已不存在");
+        return decodeConversation(await blob.text(), name => from.read(`${attachmentFolder(id)}/${name}`), id);
+      }
       return queue.run(async (port, projectId) => {
         const folder = attachmentFolder(id), blob = await port.read(projectId, conversationFile(id));
         if (!blob) throw new Error("历史文件已不存在");

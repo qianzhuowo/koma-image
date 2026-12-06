@@ -4,7 +4,7 @@
 
 ## 1. 入口与所有权
 
-- 路由 `#/sprites`，在唯一 App Shell 的工作区切换菜单中与 IMAGE、EDIT 等同级，KeepAlive 保活；切走不中断在途底图或差分任务。HOME 的「继续」与 `G` 可回到上次停留的立绘工作区（「继续立绘」）。
+- 路由 `#/sprites`，在唯一 App Shell 活动栏的「工作区」视图中与 IMAGE、EDIT 等同级，KeepAlive 保活；切走不中断在途底图或差分任务。HOME 的「继续」与 `G` 可回到上次停留的立绘工作区（「继续立绘」）。
 - 应用级服务 `src/sprites/service.ts` 在 KeepAlive 外持有底图与差分任务、原图和透明版的 PNG 字节与 Object URL；原图和句柄不进入深层 reactive，替换结果或销毁时释放 URL。页面组件只持有角色、服装、DNA 表单和批次名等小型状态。
 - 本工作区不启用 image／chat／tags 工作区样式表，只用公共 tokens／控件与组件 scoped 样式。
 

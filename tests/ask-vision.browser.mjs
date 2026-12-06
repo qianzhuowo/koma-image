@@ -6,7 +6,7 @@ import { useAskFixture, submitAsk, open, anthropic, askSettings, generation, bin
 useAskFixture();
 
 test('ASK and IMAGE previews remain decodable across lookup, favorite reload and removal', async () => {
-  const { page, context, errors, requests, llm } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, errors, requests, llm } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await bind(page);
     const id = await addScene(page);
@@ -57,7 +57,7 @@ test('ASK and IMAGE previews remain decodable across lookup, favorite reload and
 });
 
 test('ASK EDIT, CHAT and attachment previews survive IMAGE pruning and release with their owners', async () => {
-  const { page, context, errors, requests } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, errors, requests } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await bind(page);
     await page.evaluate(() => chat.warm());
@@ -108,7 +108,7 @@ test('ASK EDIT, CHAT and attachment previews survive IMAGE pruning and release w
 
 // S1's pictures and model replies are synthetic; this verifies plumbing, not visual reasoning quality.
 test('ASK A1 S1: metadata, full image, padded crop, stable snapshot, privacy retry and no generation', async () => {
-  const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page); await addScene(page,1);
     await page.getByRole('button',{name:'Ask 这张图',exact:true}).click();
@@ -150,7 +150,7 @@ test('ASK A1 S1: metadata, full image, padded crop, stable snapshot, privacy ret
 });
 
 for (const connection of ['chat', 'claude']) test(`ASK image retry modes: ordinary retry, visible privacy scope and explicit image recovery (${connection})`, async () => {
-  const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.switcher',ask:askSettings({connectionId:connection})});
+  const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.brand-button',ask:askSettings({connectionId:connection})});
   const refused=()=>({status:400,type:'application/json',body:JSON.stringify({error:{message:'content_filter blocked'}})});
   const unavailable=()=>({status:503,type:'application/json',body:JSON.stringify({error:{message:'temporarily unavailable'}})});
   const reply=(name,input)=>({body:scripted(connection,name,input)});
@@ -234,7 +234,7 @@ for (const connection of ['chat', 'claude']) test(`ASK image retry modes: ordina
 });
 
 test('ASK A1 S2: explicit two-picture question, parameter diff, contact sheet, candidates and locate',async()=>{
- const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+ const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
  try{
   await bind(page);const first=await addScene(page);await addScene(page,1);
   await page.evaluate(()=>ask.show({ anchor:'#h1', question:'对比 #h1 与 #h2，哪些参数和画面发生了变化？' }));
@@ -265,7 +265,7 @@ test('ASK A1 S2: explicit two-picture question, parameter diff, contact sheet, c
 });
 
 test('ASK A1 crop failure: sheet does not unlock crop, the reason stays visible and later full-image views succeed', async () => {
-  const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page); await addScene(page); await addScene(page,1);
     await page.locator('#askLauncher').click();
@@ -307,7 +307,7 @@ test('ASK A1 crop failure: sheet does not unlock crop, the reason stays visible 
 });
 
 test('ASK A1 vision: real resize/crop/cache, four-call and pixel/byte ceilings, disposal, zero model requests',async()=>{
- const {page,context,requests,errors,calls}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+ const {page,context,requests,errors,calls}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
  try{
   const results=await page.evaluate(async()=>{
    const {createVision}=await import('/src/ask/vision.ts');
@@ -359,7 +359,7 @@ test('ASK A1 vision: real resize/crop/cache, four-call and pixel/byte ceilings, 
 });
 
 test('ASK A1 Anthropic: streamed visual tool, WebP tool_result, cache boundaries and no generation',async()=>{
- const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.switcher',ask:askSettings({connectionId:'claude'})});
+ const {page,context,requests,errors,llm,calls}=await open('/#/image',{ready:'.brand-button',ask:askSettings({connectionId:'claude'})});
  try{
   await bind(page);await addScene(page);
   llm.push({body:anthropic(

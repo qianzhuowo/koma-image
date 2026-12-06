@@ -26,7 +26,7 @@ async function stage(f, replies) {
 }
 
 test('staged branches: sequential failure isolation, exact Diff, load undo, sibling generation and original position', async () => {
-  const f=await open('/#/image',{ready:'.switcher',standard:true,ask:askSettings({images:false})});
+  const f=await open('/#/image',{ready:'.brand-button',standard:true,ask:askSettings({images:false})});
   try {
     const png=await seed(f.page);let generations=0;
     await f.page.route(`https://${hosts.image}/**`,route=>{
@@ -98,7 +98,7 @@ test('staged branches: sequential failure isolation, exact Diff, load undo, sibl
 });
 
 test('staged branches survive inference failure, release generation guard and cannot steal a later cursor',async()=>{
- const f=await open('/#/image',{ready:'.switcher',standard:true,ask:askSettings({images:false})});
+ const f=await open('/#/image',{ready:'.brand-button',standard:true,ask:askSettings({images:false})});
  let release;
  try {
   const png=await seed(f.page);

@@ -154,7 +154,7 @@ test('HOME navigation preserves KeepAlive drafts, scroll and EDIT session; short
     const id=await page.evaluate(()=>editor.session.id);await page.evaluate(()=>app_shell.router.switchWorkspace('home'));await page.waitForURL('**/#/home');
     await page.locator('.home-continue').click();await page.waitForSelector('#imageEditor[data-active=true]');assert.equal(await page.evaluate(()=>editor.session.id),id);assert.equal(await page.evaluate(()=>editor.session.fields.prompt),'kept editor fields');assert.ok(await editorNode.evaluate(n=>n===document.getElementById('imageEditor')));
     await page.evaluate(()=>app_shell.router.switchWorkspace('image'));await page.waitForSelector('#imageEditor',{state:'hidden'});
-    await page.locator('.switcher:visible').click();assert.equal(await page.locator('.switch-menu:popover-open a').first().getAttribute('href'),'#/home');
+    await page.getByRole('navigation',{name:'活动栏'}).getByRole('button',{name:'工作区',exact:true}).click();assert.equal(await page.locator('.nav-workspaces a').first().getAttribute('href'),'#/home');assert.equal(await page.locator('.switch-menu').count(),0,'the brand menu no longer switches workspaces');
   } finally {await clean(t);}
 });
 

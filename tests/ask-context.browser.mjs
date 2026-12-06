@@ -9,7 +9,7 @@ useAskFixture();
 
 test(`ASK retrieval: chat raw state, multiword history, online batch verification and picks`, async () => {
   const connectionId = "chat";
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings({connectionId,images:false})});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings({connectionId,images:false})});
   const queries=[];
   const answer=(name,input)=>(openai(name?tool('retrieval',name,input):text('已核验，请选择目标图片。'),end(name?'tool_calls':'stop')));
   try {
@@ -57,7 +57,7 @@ test(`ASK retrieval: chat raw state, multiword history, online batch verificatio
 });
 
 test('ASK retrieval: stopping a pending dictionary batch rolls back the turn and discards late results',async()=>{
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   let release;const pending=new Promise(resolve=>{release=resolve;});let count=0;
   try {
     await bind(page);
@@ -82,7 +82,7 @@ test('ASK retrieval: stopping a pending dictionary batch rolls back the turn and
 
 test(`ASK prompts: chat adult gate changes next turn; manuals append only as tool results`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open("/#/image", {ready:".switcher",ask:askSettings({connectionId,images:false})});
+  const { page, context, llm, calls, requests, errors } = await open("/#/image", {ready:".brand-button",ask:askSettings({connectionId,images:false})});
   let release;
   const answer = (manual = false) => (openai(manual ? tool("manual_1", "get_model_manual", {id:"nai5-comics"}) : text("已核对。"), end(manual ? "tool_calls" : "stop")));
   const system = call => call.body.messages[0].content;
@@ -120,7 +120,7 @@ test(`ASK prompts: chat adult gate changes next turn; manuals append only as too
 
 test(`ASK clean context: chat fresh conversations and explicit clearing have no implicit image; silent drafts complete with prose`, async()=>{
   const connection = "chat";
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings({connectionId:connection})});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings({connectionId:connection})});
   try {
     await bind(page);
     for(const scene of ['old_tram_scene','old_laundry_scene','old_cafe_scene','old_elf_scene']) await addImage(page,scene);
@@ -175,7 +175,7 @@ test(`ASK clean context: chat fresh conversations and explicit clearing have no 
 });
 
 test('ASK continued anchor: EDIT follow-ups and forks retain the same full image metadata', {timeout:60000}, async()=>{
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);
     for(let i=1;i<=4;i++) {
@@ -235,7 +235,7 @@ test('ASK continued anchor: EDIT follow-ups and forks retain the same full image
 });
 
 test('ASK continued anchor: failed selections do not replace it and inaccessible images expire', async()=>{
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings({images:false})});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings({images:false})});
   try {
     await bind(page);
     const first=await addImage(page,'first scene');await addImage(page,'second scene');
@@ -263,7 +263,7 @@ test('ASK continued anchor: failed selections do not replace it and inaccessible
 });
 
 test('ASK continued anchor: EDIT shorthand cannot drift, but a new explicit selection can replace it', async()=>{
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings({images:false})});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings({images:false})});
   try {
     await bind(page);
     const first=await addImage(page,'first editor source'), second=await addImage(page,'second editor source');
@@ -290,7 +290,7 @@ test('ASK continued anchor: EDIT shorthand cannot drift, but a new explicit sele
 });
 
 test('ASK clean context: on-demand initial form stays frozen; latest read appends external edits without changing draft base',async()=>{
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   let release=()=>{};
   try {
     await bind(page);await addImage(page,'history_should_stay_hidden');
@@ -314,7 +314,7 @@ test('ASK clean context: on-demand initial form stays frozen; latest read append
 });
 
 test('ASK clean context: a completed empty reply after inspection gets one prose continuation and accounts for each call',async()=>{
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);await addImage(page,'synthetic_scene');await page.evaluate(()=>ask.show());
     llm.push(toolReply('view','view_image',{id:'#h1',spec:'glance'}),{body:openai(end())},textReply('已查看 #h1，合成图呈单色背景。'));
@@ -329,7 +329,7 @@ test('ASK clean context: a completed empty reply after inspection gets one prose
 });
 
 test("ASK tag failures: partial errors keep header labels together, details below and continued replies",async()=>{
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   const unavailable=new Set(['hair_buns','two_buns','patting_head','head_pat','all_failed']);
   try {
     await context.route('https://tagsuggest.zeabur.app/api/tags/suggest?*',route=>{

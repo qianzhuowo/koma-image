@@ -88,6 +88,7 @@ import { namingPromptVersion } from "./prompts/naming.ts";
 import { ASK_CONVERSATION_SCHEMA, createAskFavorites, restoreSavedSession } from "./favorites.ts";
 import { createConversationHistory } from "./history-files.ts";
 import type { HistoryPort } from "../history/queue.ts";
+import type { HistorySource } from "../history/source.ts";
 import type { SavedConversation } from "./favorites.ts";
 import type { Writer } from "../services/data-lease.ts";
 import type { RefSource, RefFile } from "./reference-source.ts";
@@ -1781,13 +1782,13 @@ export function createAsk(deps: {
     stash();
     if (conversations.select(id)) load();
   }
-  /** Reopens a conversation that only its history file holds. */
-  async function openConversation(id: string) {
+  /** Reopens a conversation that only its history file holds; `from` reads it from a project browsed read-only. */
+  async function openConversation(id: string, from?: Pick<HistorySource, "read">) {
     if (!manageable()) return false;
     if (conversations.get(id)) { selectConversation(id); return true; }
     favoriteBusy.value = true;
     try {
-      const record = await withEntities(await conversationHistory.open(id));
+      const record = await withEntities(await conversationHistory.open(id, from));
       if (disposed || conversations.get(id)) return false;
       stash(); makeRoom();
       if (conversations.adopt(restoreRecord(record, new Map(), false)) === "limit") { deps.ui.toast(LIMIT_NOTICE, "err"); return false; }
@@ -2138,6 +2139,8 @@ export function createAsk(deps: {
     /** Where conversations are written, why not, and how many wait in memory. */
     historyStatus: computed(() => ({ target: conversationHistory.target.value, pending: conversationHistory.pending.value })),
     openConversation,
+    /** The ask section of history/index.json of the history target, newest first. */
+    historySummaries: conversationHistory.summaries,
     /** Writes the current conversation (typically a favorite, which is not migrated) as a history file now. */
     async saveToProject() {
       const owner = conversations.current, target = conversationHistory.target.value;

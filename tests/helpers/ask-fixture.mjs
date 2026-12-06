@@ -285,7 +285,7 @@ async function savedAsk(page) {
 }
 
 async function reloadAsk(page) {
-  await page.reload(); await page.waitForSelector('.switcher'); await bind(page);
+  await page.reload(); await page.waitForSelector('.brand-button'); await bind(page);
   await page.waitForFunction(() => ask.favoritesReady.value);
   await page.evaluate(() => ask.show());
 }

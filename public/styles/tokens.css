@@ -379,6 +379,7 @@
 
   --rail: 316px;
   --hist: 132px;
+  --nav-inset: 0px; /* activity bar + open side bar on the left; written by src/navigation/service.ts */
   --cart: max(300px, min(360px, 30vw));
 }
 

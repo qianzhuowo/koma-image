@@ -266,7 +266,7 @@ test("ASK compatibility: catalog and manual model IDs keep spaces/suffixes throu
       await page.locator(`#askModelMenu [title="${id}"]`).click();
       await page.waitForFunction((id) => JSON.parse(localStorage.getItem("koma.ask.v1"))?.model === id, id);
       await page.reload();
-      await page.waitForSelector(".switcher");
+      await page.waitForSelector(".brand-button");
       await page.keyboard.press("Control+j");
       await drawer(page).waitFor();
       assert.equal(await drawer(page).locator(".ask-model-name").evaluate((el) => el.textContent), id);
@@ -294,7 +294,7 @@ test("ASK compatibility: catalog and manual model IDs keep spaces/suffixes throu
 
 test("ASK composer: model picks follow the selected supplier; a running turn keeps its model", async () => {
   const models = { chat: ["reasoning-a", "reasoning-b"], claude: ["reasoning-a", "claude-x"] };
-  const { page, context, llm, calls, requests, errors } = await open("/#/image", { ready: ".switcher", ask: askSettings({ models }) });
+  const { page, context, llm, calls, requests, errors } = await open("/#/image", { ready: ".brand-button", ask: askSettings({ models }) });
   let release;
   const messages = anthropic(
     { type: "message_start", message: { id: "synthetic", usage: { input_tokens: 50, output_tokens: 0 } } },
@@ -367,7 +367,7 @@ test("ASK composer: model picks follow the selected supplier; a running turn kee
 test("ASK menus toggle closed on repeated pointer clicks, touch taps and keyboard activation", async () => {
   for (const touch of [false, true]) {
     const { page, context, errors, calls } = await open("/#/image", {
-      ready: ".switcher", touch, width: touch ? 390 : 1440,
+      ready: ".brand-button", touch, width: touch ? 390 : 1440,
       ask: askSettings({ models: { chat: ["reasoning-a", "reasoning-b"] } }),
     });
     try {

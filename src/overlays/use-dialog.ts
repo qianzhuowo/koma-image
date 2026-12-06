@@ -28,7 +28,7 @@ export function useDialog(
           active !== document.body &&
           active.getClientRects().length
             ? active
-            : document.querySelector<HTMLElement>(".switcher");
+            : document.querySelector<HTMLElement>(".brand-button");
         dialog.value.showModal();
       } else if (overlay !== id && dialog.value.open) {
         dialog.value.close();
@@ -36,7 +36,7 @@ export function useDialog(
           const target =
             returnFocus?.isConnected && returnFocus.getClientRects().length
               ? returnFocus
-              : document.querySelector<HTMLElement>(".switcher");
+              : document.querySelector<HTMLElement>(".brand-button");
           target?.focus({ preventScroll: true });
         }
       }

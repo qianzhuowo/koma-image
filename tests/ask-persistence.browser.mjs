@@ -7,7 +7,7 @@ useAskFixture();
 
 test(`ASK favorites: chat reload, exact context, attachments, auto-save, unstar and delete`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   try {
 
     await bind(page); await page.waitForFunction(() => ask.favoritesReady.value);
@@ -81,7 +81,7 @@ test(`ASK favorites: chat reload, exact context, attachments, auto-save, unstar 
 });
 
 test('ASK favorites: pending draft survives, applied checkpoints stay read-only after reload, failures keep the favorite', async () => {
-  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await bind(page); await page.waitForFunction(() => ask.favoritesReady.value);
     await page.evaluate(() => drawing.patch({ prompt: 'red eyes' }));
@@ -119,9 +119,9 @@ test('ASK favorites: pending draft survives, applied checkpoints stay read-only 
 });
 
 test('ASK favorites: separate tabs retain both favorites and isolate repeated attachment/history labels', async () => {
-  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
-    const second = await context.newPage(); await second.goto(origin + '/#/image'); await second.waitForSelector('.switcher');
+    const second = await context.newPage(); await second.goto(origin + '/#/image'); await second.waitForSelector('.brand-button');
     const ids = [];
     for (const [target, value] of [[page, 'A'], [second, 'B']]) {
       await bind(target); await target.waitForFunction(() => ask.favoritesReady.value);
@@ -159,13 +159,13 @@ test('ASK favorites: separate tabs retain both favorites and isolate repeated at
 });
 
 test('ASK favorites: new conversations in two tabs number attachments independently after a shared saved origin', async () => {
-  const { page, context, llm, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await bind(page); await page.waitForFunction(() => ask.favoritesReady.value);
     await page.evaluate(() => ask.addPastedText('shared-text'));
     await askText(page, llm, '共享起点'); await page.evaluate(() => ask.toggleFavorite());
     await reloadAsk(page);
-    const second = await context.newPage(); await second.goto(origin + '/#/image'); await second.waitForSelector('.switcher');
+    const second = await context.newPage(); await second.goto(origin + '/#/image'); await second.waitForSelector('.brand-button');
     await bind(second); await second.waitForFunction(() => ask.favoritesReady.value);
     const branches = [];
     for (const [target, value] of [[page, 'C'], [second, 'D']]) {
@@ -187,7 +187,7 @@ test('ASK favorites: new conversations in two tabs number attachments independen
 });
 
 test('ASK favorites: interrupted request restores as stopped and never resumes automatically', async () => {
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   let release;
   try {
     await bind(page); await page.waitForFunction(() => ask.favoritesReady.value);
@@ -215,7 +215,7 @@ test('ASK favorites: interrupted request restores as stopped and never resumes a
 
 test(`ASK CP1: chat stable turn recall, bounded attachment pages and favorite reload`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   const resultOf = call => {
     const m = call.body.messages.at(-1);
     const raw = typeof m.content === 'string' ? m.content : m.content.find(b => b.type === 'tool_result').content[0].text;

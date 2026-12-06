@@ -8,7 +8,7 @@ useAskFixture();
 
 test("ASK Markdown: headings, nested lists, tables, literal code and links render safely; copy retains source", async () => {
   const sample = await readFile(new URL('./fixtures/ask-markdown.md', import.meta.url), 'utf8');
-  const { page, context, requests, errors, llm } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, requests, errors, llm } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await bind(page); await addImage(page, 'synthetic test image');
     await page.keyboard.press('Control+j'); await drawer(page).waitFor();
@@ -47,7 +47,7 @@ test("ASK Markdown: headings, nested lists, tables, literal code and links rende
 });
 
 test("ASK drawer: Ctrl+J toggles, a scripted tool turn streams and is announced once, prefix grows at the tail, no generation requests", async () => {
-  const { page, context, requests, errors, llm, calls } = await open("/#/image", { ready: ".switcher", ask: askSettings({ preference: "先说结论" }) });
+  const { page, context, requests, errors, llm, calls } = await open("/#/image", { ready: ".brand-button", ask: askSettings({ preference: "先说结论" }) });
   try {
     await bind(page);
     await addImage(page, "1girl, crimson theme, blue eyes");
@@ -117,7 +117,7 @@ test("ASK drawer: Ctrl+J toggles, a scripted tool turn streams and is announced 
 });
 
 test("ASK drawer: Esc closes the popover, then stops the turn, then the drawer; a refused turn rolls back and retries only on click", async () => {
-  const { page, context, requests, errors, llm, calls } = await open("/#/chat", { ready: ".switcher", ask: askSettings({ preference: "先说结论" }) });
+  const { page, context, requests, errors, llm, calls } = await open("/#/chat", { ready: ".brand-button", ask: askSettings({ preference: "先说结论" }) });
   const dialogs = [];
   page.on("dialog", (dialog) => {
     dialogs.push(dialog.type());
@@ -215,7 +215,7 @@ test("ASK drawer: Esc closes the popover, then stops the turn, then the drawer; 
 });
 
 test("ASK drawer layering: settings above it, available in EDIT and hidden during Photopea, Anthropic turns, floating bounds on", async () => {
-  const { page, context, requests, errors, llm, calls } = await open("/#/image", { ready: ".switcher", ask: askSettings({ connectionId: "claude", images: false }) });
+  const { page, context, requests, errors, llm, calls } = await open("/#/image", { ready: ".brand-button", ask: askSettings({ connectionId: "claude", images: false }) });
   try {
     await bind(page);
     await addImage(page, "1girl, white hair");
@@ -290,7 +290,7 @@ test("ASK drawer layering: settings above it, available in EDIT and hidden durin
 });
 
 test("ASK stop after network completion rolls back queued output and history", async () => {
-  const { page, context, llm, calls } = await open("/#/image", { ready: ".switcher", ask: askSettings() });
+  const { page, context, llm, calls } = await open("/#/image", { ready: ".brand-button", ask: askSettings() });
   try {
     await bind(page);
     await page.keyboard.press("Control+j");

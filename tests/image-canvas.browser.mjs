@@ -25,7 +25,7 @@ async function enter(page) {
 }
 
 test('[core] IMAGE canvas: picture references uncover the canvas and reopen the same ASK conversation', async t => {
-  const f = await open('/#/image', { ready: '.switcher', standard: true, touch: true, width: 390, ask: askSettings({ images: false }) });
+  const f = await open('/#/image', { ready: '.brand-button', standard: true, touch: true, width: 390, ask: askSettings({ images: false }) });
   t.after(() => f.context.close());
   const p = f.page; await bind(p); await setCanvas(p, true);
   const first = await addImage(p, 'first picture'), second = await addImage(p, 'second picture');
@@ -55,7 +55,7 @@ test('[core] IMAGE canvas: picture references uncover the canvas and reopen the 
 });
 
 test('IMAGE canvas: settings entry, shared sidebar, width preference and responsive panels', async () => {
-  const f = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const f = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   try {
     const p = f.page;
     await bind(p);
@@ -129,7 +129,7 @@ test('IMAGE canvas: settings entry, shared sidebar, width preference and respons
 });
 
 test('IMAGE canvas: long history scrolls independently in the board and node preview', async t => {
-  const f = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const f = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   t.after(() => f.context.close());
   const p = f.page; await enter(p);
   const ids = [];
@@ -163,7 +163,7 @@ test('IMAGE canvas: long history scrolls independently in the board and node pre
 });
 
 test('IMAGE canvas: history, favorites, reference and confirmed draft generate through the original form', async () => {
-  const f = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const f = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   try {
     const p = f.page; await enter(p);
     const id = await addImage(p, 'a red house');
@@ -209,7 +209,7 @@ test('IMAGE canvas: history, favorites, reference and confirmed draft generate t
 });
 
 test('IMAGE canvas: embedded evolution, inspect/back, staged load and manual generation preserve view and target', async () => {
-  const f = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const f = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   try {
     const p = f.page; await enter(p);
     await p.waitForFunction(() => drawing.snapshot().models.some(m => m.id === 'nai-diffusion-5-full'));
@@ -312,7 +312,7 @@ test('IMAGE canvas: embedded evolution, inspect/back, staged load and manual gen
 });
 
 test('IMAGE canvas: switching the sidebar keeps ASK running and explicitly invoking ASK reveals the same conversation', async () => {
-  const f = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const f = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   let complete;
   try {
     const p = f.page; await enter(p);
@@ -342,7 +342,7 @@ test('IMAGE canvas: switching the sidebar keeps ASK running and explicitly invok
 
 
 test('IMAGE canvas: phone sheet switches panels, collapses back to the canvas and reuses generation and ASK', async () => {
-  const f = await open('/#/image', { ready: '.switcher', standard: true, touch: true, width: 390, ask: askSettings({ images: false }) });
+  const f = await open('/#/image', { ready: '.brand-button', standard: true, touch: true, width: 390, ask: askSettings({ images: false }) });
   try {
     const p = f.page; await bind(p); await setCanvas(p, true);
     await p.getByRole('button', { name: '浏览历史与收藏', exact: true }).tap();
@@ -401,7 +401,7 @@ test('IMAGE canvas: phone sheet switches panels, collapses back to the canvas an
 });
 
 test('IMAGE canvas: phone history browser shares pictures, selects without changing the form and restores desktop history', async () => {
-  const f = await open('/#/image', { ready: '.switcher', standard: true, touch: true, width: 390, ask: askSettings({ images: false }) });
+  const f = await open('/#/image', { ready: '.brand-button', standard: true, touch: true, width: 390, ask: askSettings({ images: false }) });
   try {
     const p = f.page; await bind(p); await setCanvas(p, true);
     const first = await addImage(p, 'first phone picture');

@@ -29,7 +29,7 @@ const index = async (page, root = 'koma-default') => JSON.parse(await until(page
 const fresh = page => page.evaluate(() => ask.newConversation());
 
 test('H2 conversations are written to history/, reopen after a reload, continue and delete with their folder', { timeout: 90000 }, async () => {
-  const { page, context, llm, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await ready(page);
     await attachImage(page);
@@ -65,7 +65,7 @@ test('H2 conversations are written to history/, reopen after a reload, continue 
 });
 
 test('H2 more than 20 conversations: older ones leave memory, the list pages and reopens them from files', { timeout: 120000 }, async () => {
-  const { page, context, llm, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await ready(page);
     for (let i = 1; i <= 23; i++) {
@@ -85,7 +85,7 @@ test('H2 more than 20 conversations: older ones leave memory, the list pages and
 });
 
 test('H2 a favorite stays in IndexedDB and 另存到企划 writes it as a history file', { timeout: 90000 }, async () => {
-  const { page, context, llm, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await ready(page);
     await askText(page, llm, '收藏的问题', '收藏的回答');
@@ -105,11 +105,11 @@ test('H2 a favorite stays in IndexedDB and 另存到企划 writes it as a histor
 });
 
 test('H2 an occupied or read-only target keeps history in memory, says so, and writes it once the lock is free', { timeout: 90000 }, async () => {
-  const { page, context, llm, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await ready(page);
     const second = await context.newPage(); second.on('pageerror', e => errors.push(e.message));
-    await second.goto(page.url()); await second.waitForSelector('.switcher'); await bind(second);
+    await second.goto(page.url()); await second.waitForSelector('.brand-button'); await bind(second);
     await second.waitForFunction(() => ask.favoritesReady.value && bridge.defaultProject.value.phase === 'occupied');
     await askText(second, llm, '等待锁的问题', '回答');
     const id = await second.evaluate(() => ask.conversationId.value);
@@ -130,7 +130,7 @@ test('H2 an occupied or read-only target keeps history in memory, says so, and w
       FileSystemHandle.prototype.queryPermission = async function ({ mode }) { return this.name === 'project-r' && mode === 'readwrite' ? 'prompt' : 'granted'; };
       window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('project-r', { create: true });
     });
-    await second.reload(); await second.waitForSelector('.switcher'); await bind(second);
+    await second.reload(); await second.waitForSelector('.brand-button'); await bind(second);
     await second.waitForFunction(() => ask.favoritesReady.value);
     await second.evaluate(() => bridge.mount());
     await second.waitForFunction(() => bridge.phase.value === 'readonly' && !!bridge.historyRoot().issue);
@@ -144,7 +144,7 @@ test('H2 an occupied or read-only target keeps history in memory, says so, and w
 });
 
 test('H2 a history replace that fails mid-batch leaves the previous file whole and nothing new behind', { timeout: 60000 }, async () => {
-  const { page, context, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await ready(page);
     const result = await page.evaluate(async () => {

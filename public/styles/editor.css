@@ -9,8 +9,9 @@
   /* Opens at the workspace's own column widths until resized here. */
   --editor-panel: var(--rail);
   --editor-rail: 132px;
-  position: fixed; inset: 0;
-  width: 100%; height: 100dvh; max-width: none; max-height: none;
+  /* The activity bar column keeps the left edge (--nav-inset, 0 while it floats). */
+  position: fixed; inset: 0 0 0 var(--nav-inset);
+  width: auto; height: 100dvh; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0;
   color: var(--fg); background: var(--chrome);
   overflow: hidden;

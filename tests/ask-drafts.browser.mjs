@@ -6,7 +6,7 @@ import { useAskFixture, submitAsk, hosts, open, openai, text, tool, end, askSett
 useAskFixture();
 
 test('ASK empty insertions: stale anchors are ignored, empty proposals have no card and explicit new-board intent survives', async () => {
-  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ images: false }) });
+  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ images: false }) });
   try {
     await bind(page);
     await page.evaluate(() => drawing.patch({ prompt: 'scene, old detail, subject' }));
@@ -42,7 +42,7 @@ test('ASK empty insertions: stale anchors are ignored, empty proposals have no c
 
 test(`ASK draft feedback: chat ordinary follow-up replaces an unapplied draft and retries with its context`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId, images: false }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId, images: false }) });
   const reply = steps => llm.push({ body: body => scripted(connectionId, 'propose_draft', {
     base_hash: wireStates(body).at(-1).base_hash, draft_title: '调整眼睛', steps,
   }) }, { body: scripted(connectionId) });
@@ -107,7 +107,7 @@ test(`ASK draft feedback: chat ordinary follow-up replaces an unapplied draft an
 });
 
 test('ASK text replacements: actual wire uses B; streamed reply, confirmed draft, form and undo keep A', async () => {
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings({replacements:[{from:'red coat',to:'azure dress'}]})});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings({replacements:[{from:'red coat',to:'azure dress'}]})});
   try {
     await bind(page);
     await page.evaluate(() => {
@@ -143,7 +143,7 @@ test('ASK text replacements: actual wire uses B; streamed reply, confirmed draft
 });
 
 test("[core] ASK A2: confirmation, step withdrawal, apply and single-action undo preserve original tags",async()=>{
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);await addImage(page,'adult woman, red eyes, large breasts, nude');
     const prompt='adult woman, red eyes, large breasts, nude';
@@ -189,7 +189,7 @@ test("[core] ASK A2: confirmation, step withdrawal, apply and single-action undo
 });
 
 test('ASK A2: rewrite shows a tag-level diff and the full text, and renders model HTML as text',async()=>{
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);
     const prompt='adult woman, nude, large breasts, blue eyes';
@@ -213,7 +213,7 @@ test('ASK A2: rewrite shows a tag-level diff and the full text, and renders mode
 });
 
 test('ASK A2: changes while thinking realign unique anchors; stale preview fingerprint and stale rewrite refuse writes',async()=>{
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);await page.evaluate(()=>drawing.patch({prompt:'red eyes, user tags'}));
     llm.push({...proposal([patchStep('replace','red eyes','blue eyes'),patchStep('rewrite','','replacement','image.negative')]),delay:250});
@@ -241,7 +241,7 @@ test('ASK A2: changes while thinking realign unique anchors; stale preview finge
 });
 
 test('ASK A2: Tab focus/selection/IME guards, Esc preserves draft and stopped pacing never publishes a draft',async()=>{
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);await page.evaluate(()=>drawing.patch({prompt:'red eyes'}));
     await askDraft(page,llm,[patchStep('replace','red eyes','blue eyes')]);
@@ -271,7 +271,7 @@ test('ASK A2: Tab focus/selection/IME guards, Esc preserves draft and stopped pa
 });
 
 test('ASK A2: cross-workspace application reveals destination, chat composer stays unsent and undo preserves identity',async()=>{
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);await page.evaluate(()=>drawing.patch({prompt:'red eyes'}));
     await askDraft(page,llm,[patchStep('replace','red eyes','blue eyes')]);
@@ -300,7 +300,7 @@ test('ASK H0: HOME restores local CHAT only; ASK warming issues no quote or quot
     await page.locator('#chatPrompt').fill('stored text');
     await page.waitForFunction(()=>chat.snapshot().quote);
     await page.evaluate(()=>chat.flush());
-    await page.evaluate(()=>{location.hash='#/image';});await page.reload();await page.waitForSelector('.switcher');
+    await page.evaluate(()=>{location.hash='#/image';});await page.reload();await page.waitForSelector('.brand-button');
     await bind(page);await page.evaluate(()=>home.ready);await page.waitForFunction(()=>drawing.snapshot().quote.status==='ready');
     // HOME reads stored lines even before CHAT opens; remote catalog and billing stay cold.
     assert.deepEqual(await page.evaluate(()=>{
@@ -327,7 +327,7 @@ test('ASK H3: IMAGE handoff opens a new CHAT conversation with #h, size and text
     await bind(page);await page.waitForFunction(()=>chat.snapshot().ready);
     await page.locator('#chatPrompt').fill('old chat text');await page.waitForFunction(()=>chat.snapshot().quote);
     await page.evaluate(()=>chat.flush());
-    await page.evaluate(()=>{location.hash='#/image';});await page.reload();await page.waitForSelector('.switcher');
+    await page.evaluate(()=>{location.hash='#/image';});await page.reload();await page.waitForSelector('.brand-button');
     await bind(page);await page.waitForFunction(()=>drawing.snapshot().models.length===2);
     await addImage(page,'adult woman, red coat');
     // IMAGE quotes its own form; let that settle so only ASK and CHAT are measured.
@@ -445,7 +445,7 @@ test('ASK CHAT image child: one confirmed child, unmodified parent, undo and res
 });
 
 test("ASK H4: handoff card labels the base and references, previews outgoing text and blocks incomplete image sets",{timeout:60000},async()=>{
-  const {page,context,llm,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings(),standard:true,chatModel:true});
+  const {page,context,llm,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings(),standard:true,chatModel:true});
   try {
     await bind(page);await page.waitForFunction(()=>drawing.snapshot().models.length===2);
     const first=await addImage(page,'adult woman, red coat');await addImage(page,'two adult women, cheek to cheek','#346e7b');
@@ -484,7 +484,7 @@ test("ASK H4: handoff card labels the base and references, previews outgoing tex
 });
 
 test('ASK A2: restore checklist reuses import rules; apply/undo issue zero quotes or quota calls; manual edit resumes quote',async()=>{
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings(),standard:true});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings(),standard:true});
   try {
     await bind(page);await page.waitForFunction(()=>drawing.snapshot().models.length===2);
     await page.evaluate(async()=>{
@@ -512,7 +512,7 @@ test('ASK A2: restore checklist reuses import rules; apply/undo issue zero quote
 });
 
 test('ASK A2: failed persistence rolls back the draft; later manual edits survive; chat identity blocks stale writes',{timeout:45000},async()=>{
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);
     await page.evaluate(()=>{
@@ -574,7 +574,7 @@ test('ASK A3 S6: read locked CHAT context, review branch/skip/composer, apply wi
 });
 
 test("ASK A4 inline: selected text, confirmation, undo, expand and native focus guards",async()=>{
- const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+ const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
  try{
   await bind(page);await page.evaluate(()=>drawing.patch({prompt:'adult woman, red eyes, blue hair'}));
   const initial=await form(page),source=page.locator('#prompt');
@@ -604,7 +604,7 @@ test("ASK A4 inline: selected text, confirmation, undo, expand and native focus 
 });
 
 test('ASK A4 inline: autocomplete retains Tab/Esc and IME; K dismisses suggestions without selecting, supports Negative and CHAT',async()=>{
- const {page,context,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+ const {page,context,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
  try{
   await bind(page);
   await context.route('https://tagsuggest.zeabur.app/**',r=>r.fulfill({json:{results:[{name:'blue_hair',cn_name:'蓝发',category:0,count:100}]}}));
@@ -627,7 +627,7 @@ test('ASK A4 inline: autocomplete retains Tab/Esc and IME; K dismisses suggestio
 
 test(`C4 boards/characters: chat frozen state, grouped draft, source board and new-board checkpoint`, async()=>{
   const connectionId = "chat";
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',standard:true,ask:askSettings({connectionId,images:false})});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',standard:true,ask:askSettings({connectionId,images:false})});
   try {
     await bind(page);await page.waitForFunction(()=>drawing.snapshot().models.length===2);
     await page.evaluate(async()=>{
@@ -673,7 +673,7 @@ test(`C4 boards/characters: chat frozen state, grouped draft, source board and n
 
 test(`ASK named board: chat locked destination, ordinary split menu, compact apply and checkpoint`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ connectionId, images: false }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ connectionId, images: false }) });
   try {
 
     await bind(page);
@@ -777,7 +777,7 @@ test(`ASK named board: chat locked destination, ordinary split menu, compact app
 });
 
 test('C4 atomic writes: failed new board leaves no copy; delayed source save never rolls back another board',async()=>{
-  const {page,context,errors}=await open('/#/image',{ready:'.switcher',standard:true,ask:askSettings()});
+  const {page,context,errors}=await open('/#/image',{ready:'.brand-button',standard:true,ask:askSettings()});
   try {
     await bind(page);await page.waitForFunction(()=>drawing.snapshot().models.length===2);
     const result=await page.evaluate(async()=>{

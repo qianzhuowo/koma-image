@@ -29,6 +29,8 @@ import { createUi, uiKey } from "./ui";
 import { createTheme, themeKey } from "./theme";
 import { createAskPresentation, askPresentationKey } from "../ask/presentation.ts";
 import AskDrawer from "../ask/retrospect/RetrospectHost.vue";
+import NavigationBar from "../navigation/NavigationBar.vue";
+import { createNavigation, navigationKey } from "../navigation/service.ts";
 import { createAsk } from "../ask/service";
 import { askKey } from "./ask";
 import { createBridge } from "../bridge/service";
@@ -82,7 +84,9 @@ const PhotopeaPanel=defineAsyncComponent(()=>import("../overlays/PhotopeaPanel.v
 const annotations = createAnnotations({ ask, editor, chat, router });
 provide(annotationsKey, annotations);
 onScopeDispose(() => annotations.dispose());
-provide(askPresentationKey, createAskPresentation(ask, router, services.preferences));
+const askPresentation = createAskPresentation(ask, router, services.preferences);
+provide(askPresentationKey, askPresentation);
+provide(navigationKey, createNavigation({ router, preferences: services.preferences, presentation: askPresentation, hideAsk: () => ask.hide() }));
 function syncHomeActivity() {
   const plan = ask.draftPlan.value, activity: HomeActivity[] = [];
   if (plan?.changes.length || plan?.newBoardName || plan?.handoff) {
@@ -147,6 +151,7 @@ const workspaces = {
 </script>
 <template>
   <IconSymbols />
+  <NavigationBar />
   <KeepAlive :max="5">
     <component
       v-if="router.route.value.workspace !== 'edit'"

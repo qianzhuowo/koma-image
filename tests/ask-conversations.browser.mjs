@@ -6,7 +6,7 @@ import { useAskFixture, submitAsk, open, openai, text, end, askSettings, generat
 useAskFixture();
 
 test('long conversation headings leave header menus, resize and dismiss usable', async () => {
-  const { page, context, errors, calls } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, errors, calls } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await bind(page);
     await page.evaluate(() => {
@@ -38,7 +38,7 @@ test('long conversation headings leave header menus, resize and dismiss usable',
 });
 
 test('ASK W2: new, switch and delete keep input, drafts and calls apart; the menu locks while running', async () => {
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);
     await addImage(page,'adult woman, red eyes');
@@ -129,7 +129,7 @@ test('ASK W2: new, switch and delete keep input, drafts and calls apart; the men
 });
 
 test("ASK W3: checkpoints undo in order, one restore and native shortcut guards", async () => {
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page); await page.evaluate(()=>drawing.patch({prompt:'red eyes',negative:'original'}));
     await askDraft(page,llm,[patchStep('replace','red eyes','blue eyes')],'调整眼睛','把红眼睛调整为蓝色并保持其余所有人物特征和画风');
@@ -167,7 +167,7 @@ test("ASK W3: checkpoints undo in order, one restore and native shortcut guards"
 });
 
 test('ASK W3: only the owning conversation can undo; deleting a conversation drops history without reverting content', async () => {
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page); await page.evaluate(()=>drawing.patch({prompt:'red eyes',negative:'original'}));
     await askDraft(page,llm,[patchStep('replace','red eyes','blue eyes')],'A 的草稿'); await applyDraft(page);
@@ -200,7 +200,7 @@ test('ASK W3: only the owning conversation can undo; deleting a conversation dro
 });
 
 test('ASK W3: failed writes keep checkpoints, and running inference locks undo and restore', async () => {
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page); await page.evaluate(()=>drawing.patch({prompt:'red eyes'}));
     await askDraft(page,llm,[patchStep('replace','red eyes','blue eyes')]); await applyDraft(page);
@@ -258,7 +258,7 @@ test('ASK W3: real CHAT branch receipts support successive rollback and restore 
 });
 
 test('ASK W3: a later reply replaces the write pill, undo conflicts report from the window and the result can close', async () => {
-  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page); await page.evaluate(()=>drawing.patch({prompt:'red eyes'}));
     await askDraft(page,llm,[patchStep('replace','red eyes','blue eyes')]); await applyDraft(page);
@@ -293,7 +293,7 @@ test('ASK W3: a later reply replaces the write pill, undo conflicts report from 
 });
 
 test('ASK W4: editing rolls back the entire suffix, preserves prefix, anchor and composer, and clears pending/redo', async () => {
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page); await page.evaluate(()=>drawing.patch({prompt:'red eyes',negative:'low quality'}));
     await addImage(page,'red eyes');
@@ -319,7 +319,7 @@ test('ASK W4: editing rolls back the entire suffix, preserves prefix, anchor and
 });
 
 test('ASK W4: preflight conflicts and locked credentials preserve every turn, draft and editor', async () => {
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page); await page.evaluate(()=>drawing.patch({prompt:'red eyes',negative:'low quality'}));
     await askDraft(page,llm,[patchStep('replace','red eyes','blue eyes')],'第一份'); await applyDraft(page);
@@ -352,7 +352,7 @@ test('ASK W4: preflight conflicts and locked credentials preserve every turn, dr
 });
 
 test('ASK W4: a persistence failure halfway retains history and marks only successful rollback, then retry finishes', async () => {
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page); await page.evaluate(()=>drawing.patch({prompt:'red eyes'}));
     await askDraft(page,llm,[patchStep('replace','red eyes','blue eyes')],'第一份'); await applyDraft(page);
@@ -391,7 +391,7 @@ test('ASK W4: editing can roll back real CHAT branches and composer writes toget
 
 test(`ASK W4: chat fork keeps exact prefix, zero usage, original anchor and independent ownership`, async () => {
   const connectionId = "chat";
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings({connectionId})});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings({connectionId})});
   const answer = value => (openai(text(value),end()));
   const send=async question=>{llm.push({body:answer(`回答 ${question}`)});await page.locator('#askPrompt').fill(question);await submitAsk(page);await drawer(page).getByText(`回答 ${question}`,{exact:true}).waitFor();};
   try {
@@ -421,7 +421,7 @@ test(`ASK W4: chat fork keeps exact prefix, zero usage, original anchor and inde
 });
 
 test('ASK W4: fork drops checkpoints, notes and pending draft; source keeps them, limit and busy guards hold', async () => {
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   let release=()=>{};
   try {
     await bind(page); await page.evaluate(()=>drawing.patch({prompt:'red eyes'}));
@@ -464,7 +464,7 @@ test('ASK W4: fork drops checkpoints, notes and pending draft; source keeps them
 });
 
 test('ASK W4: editing failed and stopped questions truncates by committed count; ordinary retry keeps later turns', async () => {
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   let release=()=>{};
   try {
     await bind(page); await askText(page,llm,'成功前文');

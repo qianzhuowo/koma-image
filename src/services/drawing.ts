@@ -1245,6 +1245,8 @@ export function createDrawing(
     connectHistory: (port: HistoryPort) => imageHistory.connect(port),
     historyPending: imageHistory.pending,
     historyTarget: imageHistory.target,
+    /** The images section of history/index.json of the history target, newest first (all of it, not only the restored ones). */
+    historyRows: imageHistory.rows,
     /** In history/images/ of the current target. */
     historySaved: (id: string) => imageHistory.saved(id),
     /** Read back records this page does not hold (older #h of a restored ASK conversation). */

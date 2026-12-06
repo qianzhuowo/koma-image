@@ -7,7 +7,7 @@ useAskFixture();
 
 test(`ASK CP4: chat second automatic compaction, frozen prefix and full paged recall after reload`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   try {
     await cp2History(page, llm, connectionId); await cp3Manual(page, llm, connectionId, '第一份边界备忘录。');
     const first = (await savedAsk(page))[0].session.memory;
@@ -75,7 +75,7 @@ test(`ASK CP4: chat second automatic compaction, frozen prefix and full paged re
 
 test(`ASK CP4: chat archived/retained forks isolate future attachments and survive source deletion`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   try {
     await cp2History(page, llm, connectionId);
     await page.evaluate(() => ask.addPastedText('only-in-source-future-attachment'));
@@ -116,7 +116,7 @@ test(`ASK CP4: chat archived/retained forks isolate future attachments and survi
 });
 
 test('ASK CP4: threshold sync/backup round trip excludes compacted favorites and preserves local recall', async () => {
-  const { page, context, llm, calls, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, calls, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await cp2History(page, llm, 'chat'); await cp3Manual(page, llm, 'chat', 'local-only-compacted-memo');
     const saved = (await savedAsk(page))[0];
@@ -147,7 +147,7 @@ test('ASK CP4: threshold sync/backup round trip excludes compacted favorites and
 });
 
 for (const connectionId of ['chat', 'claude']) test(`ASK CP2: ${connectionId} durable compaction, exact debug, next request and archived attachment after reload`, async () => {
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   try {
     await cp2History(page, llm, connectionId);
     const previous = calls.at(-1).body, before = (await savedAsk(page))[0];
@@ -219,7 +219,7 @@ for (const connectionId of ['chat', 'claude']) test(`ASK CP2: ${connectionId} du
 
 test(`ASK CP2: chat network stop, save failure and queued/active-save stop preserve context and pending input`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   let release;
   try {
     await cp2History(page, llm, connectionId);
@@ -325,7 +325,7 @@ test("ASK CP3: threshold settings, invalid input, restore default, reload", asyn
 
 test(`ASK CP3: chat manual menu, memory boundary, original preview/reference`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   try {
      await bind(page); await page.evaluate(() => ask.show());
     let menu = await openMore(page);
@@ -429,7 +429,7 @@ test(`ASK CP3: chat manual menu, memory boundary, original preview/reference`, a
 
 test(`ASK CP3: chat automatic compaction precedes consumption, uses latest board and stops the whole send`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   let release;
   const begin = async memo => {
     llm.push({ ...cp2Reply(connectionId, `<memo>${memo}</memo>`), wait: new Promise(done => { release = done; }) });
@@ -471,7 +471,7 @@ test(`ASK CP3: chat automatic compaction precedes consumption, uses latest board
 
 test(`ASK CP3: chat automatic failure sends original history once; retry is explicit and unknown usage does not auto-compact`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   try {
     await cp2History(page, llm, connectionId); await cp3Threshold(page, 2000);
     llm.push(cp2Reply(connectionId, '缺少 memo 标签'), cp2Reply(connectionId, '未压缩也可回答。'));
@@ -500,7 +500,7 @@ test(`ASK CP3: chat automatic failure sends original history once; retry is expl
 
 test(`ASK CP3: chat archived edit stop preserves editor/tray; retry and archive fork rebuild once, retained edits keep memory`, async () => {
   const connectionId = "chat";
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId }) });
   let release;
   try {
     await cp2History(page, llm, connectionId); await cp3Manual(page, llm, connectionId);
@@ -544,7 +544,7 @@ test(`ASK CP3: chat archived edit stop preserves editor/tray; retry and archive 
 });
 
 test('ASK CP3: ledger follows archived undo without rewriting memory; pending draft survives manual compaction and stop', async () => {
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   let release;
   try {
     await bind(page); await page.evaluate(() => drawing.patch({ prompt: 'red eyes' }));

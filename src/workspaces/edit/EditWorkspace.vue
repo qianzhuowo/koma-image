@@ -89,7 +89,7 @@ import { useCanvasSheet } from "../../ask/canvas-sheet";
 import CanvasPanelSwitch from "../../shared/ui/CanvasPanelSwitch.vue";
 import { useTransientMark } from "../../shared/ui/use-transient-mark";
 import { watchTheme } from "../../native/theme-watch";
-import WorkspaceSwitch from "../../shared/WorkspaceSwitch.vue";
+import BrandButton from "../../shared/BrandButton.vue";
 import ThemeToggle from "../../shared/ThemeToggle.vue";
 import EditBoards from "./EditBoards.vue";
 import { createFocusRegion } from "../../native/focus-region";
@@ -1108,7 +1108,7 @@ async function copyReference(v: EditorVersion) {
   >
     <header class="topbar editor-bar" :hidden="!!photopea || coCreate" :inert="!!photopea">
       <div ref="navHome" class="edit-home-slot"></div>
-      <Teleport :to="navTarget || 'body'" :disabled="!navTarget"><WorkspaceSwitch workspace="edit" :compact="coCreate" /></Teleport>
+      <Teleport :to="navTarget || 'body'" :disabled="!navTarget"><BrandButton workspace="edit" :compact="coCreate" /></Teleport>
       <div v-if="!coCreate" class="seg editor-mode-seg" role="group" aria-label="编辑模式">
         <button
           type="button"

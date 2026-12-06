@@ -14,7 +14,7 @@ const askHost = shallowRef<HTMLElement | null>(null), graphHost = shallowRef<HTM
 watch([askHost, graphHost, imageActions], ([ask, graph, actions]) => { canvas.askHost.value = ask; canvas.graphHost.value = graph; canvas.actionsHost.value = actions; });
 import { useWorkspaceLifecycle } from "../../app/workspace-lifecycle";
 import AppIcon from "../../shared/AppIcon.vue";
-import WorkspaceSwitch from "../../shared/WorkspaceSwitch.vue";
+import BrandButton from "../../shared/BrandButton.vue";
 import WalletDisplay from "../../shared/WalletDisplay.vue";
 import ThemeToggle from "../../shared/ThemeToggle.vue";
 import ImageLibrary from "./ImageLibrary.vue";
@@ -343,7 +343,7 @@ lifecycle.whileActive((signal) => {
     </Transition>
   </main>
   <div ref="quickPanel" id="canvasQuick" class="canvas-quick" :class="{ 'canvas-collaboration': coCreate }" popover="auto" role="dialog" aria-label="型号与画幅" @beforetoggle="quick.beforeToggle" @toggle="quick.toggled"><div ref="quickAccount" class="canvas-account"></div><div ref="quickModel"></div><div ref="quickSize"></div></div>
-  <Teleport v-if="navTarget" :to="navTarget"><WorkspaceSwitch workspace="image" :compact="coCreate" /></Teleport>
+  <Teleport v-if="navTarget" :to="navTarget"><BrandButton workspace="image" :compact="coCreate" /></Teleport>
   <Teleport v-if="accountTarget" :to="accountTarget"><WalletDisplay :quota="view.quota" :loading="view.quotaLoading" :model="view.model" /><ThemeToggle /></Teleport>
   <Teleport v-if="boardTarget" :to="boardTarget"><BoardSwitcher :compact="coCreate" /></Teleport>
   <Teleport v-if="modelTarget" :to="modelTarget"><ModelField /></Teleport>

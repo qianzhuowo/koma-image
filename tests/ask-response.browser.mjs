@@ -57,7 +57,7 @@ test('ASK tool prose: toggle, ordinary UI, favorite reload and protocol switch',
 
 test('ASK tool prose: Messages draft and envelope together skip extra prose request', async () => {
   const connectionId = 'claude';
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings({ connectionId, responseMode: 'tool' }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings({ connectionId, responseMode: 'tool' }) });
   try {
     await bind(page);
     await page.evaluate(async () => { await drawing.patch({ prompt: 'red eyes' }); ask.show(); });

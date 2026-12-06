@@ -35,7 +35,7 @@ async function pull(page, client, grip, delta, beforeRelease, cancel = false) {
 }
 
 test('[core] phone sheets keep touch capture until release and recover from cancellation across workspaces', async t => {
-  const f = await open('/#/image', { ready: '.switcher', standard: true, chatModel: true, touch: true, motion: 'no-preference', width: 390, ask: askSettings({ images: false }) });
+  const f = await open('/#/image', { ready: '.brand-button', standard: true, chatModel: true, touch: true, motion: 'no-preference', width: 390, ask: askSettings({ images: false }) });
   t.after(() => f.context.close());
   const p = f.page;
   await bind(p);

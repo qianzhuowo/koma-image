@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { useAskFixture, submitAsk, open, askSettings, generation, bind, drawer, addScene, toolReply, textReply, imageBlocks, reloadAsk, wireStates } from './helpers/ask-fixture.mjs';
 useAskFixture();
 test('annotated ASK sends clean and marked images, crops clean #a coordinates immediately, and never generates',async()=>{
- const {page,context,errors,requests,llm,calls}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+ const {page,context,errors,requests,llm,calls}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
  try{
   await bind(page);await addScene(page);
   await page.evaluate(async()=>{
@@ -29,7 +29,7 @@ test('annotated ASK sends clean and marked images, crops clean #a coordinates im
 });
 
 test('ASK annotation cards restore pending metadata, retry the frozen comments and remove paired attachments together',async()=>{
- const {page,context,errors,requests,llm,calls}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+ const {page,context,errors,requests,llm,calls}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
  try{
   await bind(page);await addScene(page);
   await page.evaluate(async()=>{
@@ -64,7 +64,7 @@ test('ASK annotation cards restore pending metadata, retry the frozen comments a
 });
 
 test('unsent EDIT base annotations require look before numbered crop even when a different version is visible',async()=>{
- const {page,context,errors,llm,calls}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+ const {page,context,errors,llm,calls}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
  try{
   await bind(page);await addScene(page);
   const expected=await page.evaluate(async()=>{

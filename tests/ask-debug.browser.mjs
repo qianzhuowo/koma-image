@@ -7,7 +7,7 @@ import { useAskFixture, submitAsk, open, openai, text, tool, end, anthropic, ask
 useAskFixture();
 
 test('ASK bare DONE fails once, preserves diagnostic and history, and allows explicit user retry', async () => {
-  const {page,context,llm,calls,errors,requests}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,errors,requests}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);await page.evaluate(()=>ask.show());
     llm.push({body:openai(text('第一轮回答。'),end())});
@@ -46,7 +46,7 @@ test('ASK bare DONE fails once, preserves diagnostic and history, and allows exp
 });
 
 test("ASK failed response shows the original finish code and response facts without retrying or losing the prior answer", async () => {
-  const {page,context,llm,calls,errors,requests}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,errors,requests}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);await page.evaluate(()=>ask.show());
     llm.push({body:openai(text('第一轮回答已保留。'),end())});
@@ -68,7 +68,7 @@ test("ASK failed response shows the original finish code and response facts with
 });
 
 test("ASK call debug: compact export, exact payload copy/full export, images, cache unknowns", async () => {
-  const {page, context, requests, errors, llm, calls} = await open('/#/image', {ready: '.switcher', ask: askSettings()});
+  const {page, context, requests, errors, llm, calls} = await open('/#/image', {ready: '.brand-button', ask: askSettings()});
   try {
     await bind(page);
     await addImage(page, 'adult woman, blue coat, synthetic scene');
@@ -159,14 +159,14 @@ test("ASK call debug: compact export, exact payload copy/full export, images, ca
     assert.deepEqual(generation(requests),[]);
     assert.deepEqual(errors,[]);
     await page.reload();
-    await page.waitForSelector('.switcher');
+    await page.waitForSelector('.brand-button');
     await bind(page);
     assert.deepEqual(await page.evaluate(() => ask.debug.value.calls),[]);
   } finally {await context.close();}
 });
 
 test("ASK call debug: Anthropic cache markers, creation/read counts and unknown counters", async () => {
-  const {page, context, requests, errors, llm, calls} = await open('/#/image', {ready: '.switcher', ask: askSettings({connectionId:'claude'})});
+  const {page, context, requests, errors, llm, calls} = await open('/#/image', {ready: '.brand-button', ask: askSettings({connectionId:'claude'})});
   try {
     await bind(page);
     llm.push({body:anthropic(
@@ -206,7 +206,7 @@ test("ASK call debug: Anthropic cache markers, creation/read counts and unknown 
 });
 
 test("ASK call debug: inspecting an active request preserves it, Esc closes only debug, stop retains the dispatched context", async () => {
-  const {page, context, requests, errors} = await open('/#/image', {ready: '.switcher', ask: askSettings()});
+  const {page, context, requests, errors} = await open('/#/image', {ready: '.brand-button', ask: askSettings()});
   let release;
   const pending = new Promise(resolve => {release=resolve;});
   try {

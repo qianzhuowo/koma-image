@@ -13,6 +13,8 @@ export const names = Object.freeze({
   preferences: "koma.prefs.v1",
   theme: "koma.theme.v1",
   imageLayout: "koma.image.layout.v1",
+  /** Activity bar and side bar of this device; not in backups. */
+  sidebar: "koma.sidebar.v1",
   releaseSeen: "koma.release.seen.v1",
   workdirPrompted: "koma.workdir.prompted.v1",
   home: "koma.home.v1",

@@ -129,10 +129,9 @@
   letter-spacing: 0.14em;
 }
 
-/* The brand is the workspace switcher. Its menu is a popover, so light
-   dismiss, Esc and focus return come from the browser; brand-switch.js hangs
-   it from the brand's edge when it opens (the values here are the fallback). */
-.switcher {
+/* The brand opens settings, or the navigation drawer while the activity bar floats
+   (BrandButton.vue); workspace switching lives in the activity bar. */
+.brand-button {
   gap: 10px;
   height: 40px;
   margin-left: -6px;
@@ -140,30 +139,8 @@
   border-radius: var(--r2);
   transition: background var(--t1) var(--e);
 }
-.switcher:hover, .switcher[aria-expanded="true"] { background: var(--ghost-hover); }
-.switcher:focus-visible { outline-color: var(--a-line); outline-offset: 0; border-radius: var(--r2); }
-/* Open, the raised fill and the flipped caret already say where focus is. */
-.switcher[aria-expanded="true"]:focus-visible { outline: none; }
-.switcher .sw-caret {
-  --ico: var(--ico-sm);
-  margin-left: -2px;
-  color: var(--fg-4);
-  transform: rotate(90deg);
-  transition: transform var(--t2) var(--e);
-}
-.switcher[aria-expanded="true"] .sw-caret { transform: rotate(-90deg); }
-.switch-menu {
-  top: calc(var(--bar-h) - 6px); left: 10px;
-  width: min(252px, calc(100vw - 12px));
-}
-/* One line a row on the shared menu: the surface's mark, its name, a muted
-   line on what it does and the current surface's check. */
-/* Koma marks are not .ico glyphs (AppIcon leaves mk-* unclassed), so they take the tier directly. */
-.sw-glyph { width: var(--ico-md); height: var(--ico-md); fill: currentColor; color: var(--fg-3); transition: color var(--t1) var(--e); }
-.switch-item:is(:hover, :focus-visible, [aria-current="page"]) .sw-glyph { color: currentColor; }
-.sw-text { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; }
-.sw-text b { flex: none; font-weight: var(--fw-medium); }
-.sw-text small { overflow: hidden; text-overflow: ellipsis; font-size: var(--fz-2xs); font-weight: var(--fw-regular); color: var(--fg-4); }
+.brand-button:hover, .brand-button[aria-expanded="true"] { background: var(--ghost-hover); }
+.brand-button:focus-visible { outline-color: var(--a-line); outline-offset: 0; border-radius: var(--r2); }
 
 .topbar-menu { display: flex; align-items: center; margin-left: auto; flex: none; }
 .topbar-action-label { display: none; }

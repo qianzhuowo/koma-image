@@ -56,7 +56,7 @@ test("ASK text attachment settings: defaults, persistence, live limits, reset", 
 
 test(`ASK W5: chat attachments reach the wire, compress, crop directly and stay out of history search`,async()=>{
   const connection = "chat";
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings({connectionId:connection})});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings({connectionId:connection})});
   try {
     await bind(page);await addImage(page,'synthetic reference');await page.evaluate(()=>ask.show());
     const original=await attachImage(page);
@@ -88,7 +88,7 @@ test(`ASK W5: chat attachments reach the wire, compress, crop directly and stay 
 });
 
 test('ASK W5: fork, delete, edit and metadata retry keep precisely their attachment references and pending tray',async()=>{
-  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);await page.evaluate(()=>{ask.show();window.revoked=[];const revoke=URL.revokeObjectURL;URL.revokeObjectURL=url=>{revoked.push(url);revoke(url);};});
     await attachImage(page);await attachText(page);await askText(page,llm,'第一轮附件');
@@ -159,7 +159,7 @@ test('ASK W5: paste and crossing drags belong to their window; history drops ins
 });
 
 test('ASK W5: file errors stay in one toast; preparing blocks send; deleting an import owner discards late files',async()=>{
-  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   try {
     await bind(page);await page.evaluate(()=>ask.show());await askText(page,llm,'已有对话');
     await page.locator('#askPrompt').fill('保留输入');
@@ -181,7 +181,7 @@ test('ASK W5: file errors stay in one toast; preparing blocks send; deleting an 
 });
 
 test('ASK W5: GIF sends its first frame as WebP; touch tray and history actions stay accessible',async()=>{
-  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings(),touch:true});
+  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings(),touch:true});
   try {
     await page.setViewportSize({width:390,height:844});await bind(page);
     await page.getByRole('button',{name:'继续桌面布局',exact:true}).click();await page.evaluate(()=>ask.show());

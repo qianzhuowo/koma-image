@@ -43,7 +43,7 @@ test("AI naming: independent model settings, manual IDs", async () => {
 
 for(const protocol of ['chat','claude']) test(`AI naming: ${protocol} scoped requests, board persistence, conversation rename and exact debug`,async()=>{
   const config=askSettings(protocol==='claude'?{naming:{connectionId:'claude',model:'Claude Naming [provider]'}}:{models:{chat:['reasoning-a','reasoning-b']}});
-  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.switcher',ask:config,standard:true});
+  const {page,context,llm,calls,requests,errors}=await open('/#/image',{ready:'.brand-button',ask:config,standard:true});
   const reply=title=>({body:protocol==='chat'?openai(text(title),end()):anthropic(
     {type:'message_start',message:{usage:{input_tokens:100,cache_read_input_tokens:80}}},
     {type:'content_block_start',index:0,content_block:{type:'text',text:title}},
@@ -86,7 +86,7 @@ for(const protocol of ['chat','claude']) test(`AI naming: ${protocol} scoped req
 });
 
 test('AI naming: cancel, failure, target switch/delete, manual rename and failed save preserve names',async()=>{
-  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings()});
+  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings()});
   let release;
   const pending=async(target,title='迟到名称')=>{
     const dispatched=page.waitForRequest(r=>reasoning.test(new URL(r.url()).pathname));
@@ -126,7 +126,7 @@ test('AI naming: cancel, failure, target switch/delete, manual rename and failed
 });
 
 test('AI naming: timeout, missing configuration and codec gate use the same provider boundary',async()=>{
-  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.switcher',ask:askSettings({replacements:[{from:'red coat',to:'azure dress'}]})});
+  const {page,context,llm,calls,errors}=await open('/#/image',{ready:'.brand-button',ask:askSettings({replacements:[{from:'red coat',to:'azure dress'}]})});
   let release;
   try{
     await bind(page);await page.evaluate(async()=>{await drawing.patch({prompt:'girl, red coat'});window.board=drawing.snapshot().activeBoardId;});

@@ -37,7 +37,7 @@ async function seed(page, micro = false) {
 }
 
 test('mixed stage samples drive both sides of Diff, exact restore and ASK; a missing chosen sample never falls back', async () => {
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   const mixed = { retrospect_title: '同阶段微调', nodes: [
     { id: 'v1', label: '基底打磨', image_ids: ['#h2', '#h3'] },
     { id: 'v2', label: '光影与机位', description: '压暗环境光，尝试低机位并调整角色位置。', image_ids: ['#h4', '#h5'] },
@@ -152,7 +152,7 @@ test('mixed stage samples drive both sides of Diff, exact restore and ASK; a mis
 });
 
 test('Diff renders long raw prompts, complete weighted context, precise Chinese edits and parameter type changes', async () => {
-  const { page, context, llm, errors } = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const { page, context, llm, errors } = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   try {
     await bind(page);
     const originals = await page.evaluate(async () => {
@@ -193,7 +193,7 @@ test('Diff renders long raw prompts, complete weighted context, precise Chinese 
 });
 
 test('generation updates preserve a live node or empty-frame drag, and landing keeps every independent placement', async () => {
-  const { page, context, llm, errors } = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const { page, context, llm, errors } = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   let release;
   try {
     await seed(page, true);
@@ -268,7 +268,7 @@ test('generation updates preserve a live node or empty-frame drag, and landing k
 });
 
 test('evolution camera pans freely and the continuation preview returns to editing without writing or generating', async () => {
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   try {
     await seed(page); await page.evaluate(() => ask.show({ question: '整理版本演进' }));
     llm.push(toolReply('clusters', 'get_recipe_clusters', {}), toolReply('graph', 'show_retrospect', graph), textReply('已整理。'));
@@ -382,7 +382,7 @@ test('evolution camera pans freely and the continuation preview returns to editi
 });
 
 test('[core] ASK retrospective: semantic fork card, exact raw Diff, explicit restore and followup without generation', async () => {
-  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const { page, context, llm, calls, requests, errors } = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   try {
     await seed(page);
     const before = await form(page);
@@ -423,7 +423,7 @@ test('[core] ASK retrospective: semantic fork card, exact raw Diff, explicit res
 });
 
 test('ASK retrospective: touch baseline selection and deleted sources retain Diff but cannot restore', async () => {
-  const { page, context, llm, calls, errors } = await open('/#/image', { ready: '.switcher', standard: true, width: 390, touch: true, ask: askSettings({ images: false }) });
+  const { page, context, llm, calls, errors } = await open('/#/image', { ready: '.brand-button', standard: true, width: 390, touch: true, ask: askSettings({ images: false }) });
   try {
     await page.getByRole('button', { name: '继续桌面布局', exact: true }).click();
     const ids = await seed(page);
@@ -464,7 +464,7 @@ test('ASK retrospective: touch baseline selection and deleted sources retain Dif
 });
 
 test('retrospect annotations: single/multiple/box selection, explicit save/delete, reopen and inline ASK', async () => {
-  const { page, context, llm, calls, errors } = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const { page, context, llm, calls, errors } = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   try {
     await seed(page);
     const before = await form(page);
@@ -520,7 +520,7 @@ test('retrospect annotations: single/multiple/box selection, explicit save/delet
 });
 
 test('retrospect status: failed ASK turns keep activation; successful end hides shortcuts and keeps history', async () => {
-  const { page, context, llm, errors } = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const { page, context, llm, errors } = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   try {
     await seed(page); await page.evaluate(() => ask.show({ question: '演进' }));
     llm.push(toolReply('clusters', 'get_recipe_clusters', {}), toolReply('graph', 'show_retrospect', graph), textReply('已整理。'));
@@ -548,7 +548,7 @@ test('retrospect status: failed ASK turns keep activation; successful end hides 
 });
 
 test('live evolution uses actual generated results, rollback drafts, same-tree updates and explicit finalization', async () => {
-  const { page, context, llm, calls, errors } = await open('/#/image', { ready: '.switcher', standard: true, ask: askSettings({ images: false }) });
+  const { page, context, llm, calls, errors } = await open('/#/image', { ready: '.brand-button', standard: true, ask: askSettings({ images: false }) });
   let failed = false, generation = 0, pending = null, arrived = null;
   try {
     const ids = await seed(page, true);

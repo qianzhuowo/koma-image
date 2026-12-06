@@ -6,7 +6,7 @@ import { useAskFixture, submitAsk, open, openai, text, tool, end, askSettings, g
 useAskFixture();
 
 test('ASK open/close and workspace switches preserve the input and isolate the active dialog', async () => {
-  const { page, context, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await bind(page);
     await addImage(page, 'synthetic window layout');
@@ -45,7 +45,7 @@ test('ASK open/close and workspace switches preserve the input and isolate the a
 });
 
 test('ASK island: collapsed tools, reviewed draft, apply/undo, focus guards and timed idle use the real turn', async () => {
-  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await bind(page);
     await page.evaluate(() => drawing.patch({ prompt: 'red eyes' }));
@@ -135,7 +135,7 @@ test('ASK island: collapsed tools, reviewed draft, apply/undo, focus guards and 
 });
 
 test('ASK island: text, error and stop remain accessible from the collapsed result', async () => {
-  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.switcher', ask: askSettings() });
+  const { page, context, llm, requests, errors } = await open('/#/image', { ready: '.brand-button', ask: askSettings() });
   try {
     await bind(page);
     await addImage(page, 'synthetic island');
