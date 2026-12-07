@@ -7,7 +7,7 @@ import { endpoint, authHeaders, errorMessage } from "./transport.ts";
 import { nativeCatalog, novelaiConnectionLabel } from "./native-protocols.ts";
 export async function testConnection(
   context: ConnectionContext,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch,
   timeout = 10_000,
 ): Promise<ConnectionStatus> {
   const profile = profileFor(context.connection);

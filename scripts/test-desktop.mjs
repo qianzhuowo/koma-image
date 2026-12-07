@@ -16,6 +16,24 @@ const upstream = createServer((req, res) => {
 });
 await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
 const upstreamUrl = `http://127.0.0.1:${upstream.address().port}`;
+
+// OpenAI-compatible streaming mock without CORS: the WebView would stop at OPTIONS, the Rust exit posts directly.
+// Three SSE parts flushed 700ms apart, so the body must arrive part by part for the answer to grow in steps.
+const sseParts = ["第一段。", "第二段。", "第三段。"], sseSeen = [];
+const sse = createServer(async (req, res) => {
+  sseSeen.push(`${req.method} ${req.url}`);
+  if (req.method !== "POST") return void res.writeHead(405).end();
+  for await (const _ of req);
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+  for (const part of sseParts) {
+    res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: part } }] })}\n\n`);
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 6 } })}\n\n`);
+  res.end("data: [DONE]\n\n");
+});
+await new Promise((r) => sse.listen(0, "127.0.0.1", r));
+const sseUrl = `http://127.0.0.1:${sse.address().port}/v1`;
 const httpChunk = readdirSync("dist/assets").find((name) => name.endsWith(".js") && readFileSync(join("dist/assets", name), "utf8").includes("plugin:http|fetch"));
 
 // Self-signed HTTPS upstream for 127.0.0.1: refused by default, accepted only with the per-site exemption.
@@ -140,7 +158,6 @@ try {
     out.escape = await invoke("workdir_read", { path: "../outside.json", limit: 1000 }).then(() => "read", (e) => String(e));
     await invoke("workdir_remove", { path: "history/ask", recursive: true });
     out.removed = await invoke("workdir_kind", { path: "history/ask" });
-    out.prompted = localStorage.getItem("koma.workdir.prompted.v1");
     // A stale page token cannot release the lock this page holds.
     await invoke("workdir_unlock", { token: "stale-page" });
     out.stillHeld = await invoke("workdir_kind", { path: "history" }).then(() => "ok", (e) => String(e));
@@ -153,7 +170,80 @@ try {
   check("递归删除只删目标", native.removed === "none" && existsSync(join(workdir, "history")));
   check("旧页面的解锁不影响当前页面", native.stillHeld === "ok", native.stillHeld);
   check("写入锁文件位于工作目录", existsSync(join(workdir, ".koma-writer.lock")));
-  check("已有工作目录时不弹首次提示", native.prompted === null, String(native.prompted));
+  // The first-use prompt is remembered in WebView localStorage, which outlives this run: an earlier run or the
+  // user's own first launch leaves it set, so the flag alone proves nothing. Clear it, reload with the folder
+  // configured, and watch what the user would see; the user's value is written back afterwards.
+  const promptedBefore = await page.evaluate(() => localStorage.getItem("koma.workdir.prompted.v1"));
+  try {
+    await page.evaluate(() => localStorage.removeItem("koma.workdir.prompted.v1"));
+    await page.reload();
+    await page.waitForFunction(() => document.body.hasAttribute("data-v-app"), null, { timeout: 20000 });
+    const first = await page.evaluate(async () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke;
+      // The reloaded page takes the folder lock over once the bridge has restored; the prompt decision runs then.
+      for (let i = 0; i < 80; i++) { if (await invoke("workdir_list", { path: "history", folders: false }).then(() => true, () => false)) break; await new Promise((r) => setTimeout(r, 100)); }
+      // Absence has to be watched for a while: give the post-restore prompt 1.5s to show up.
+      for (let i = 0; i < 15; i++) {
+        const shown = [...document.querySelectorAll("dialog[open]")].some((d) => d.textContent.includes("选择默认工作目录"));
+        if (shown || localStorage.getItem("koma.workdir.prompted.v1") !== null) return { shown, flag: localStorage.getItem("koma.workdir.prompted.v1") };
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return { shown: false, flag: null };
+    });
+    check("已有工作目录时不弹首次提示", !first.shown && first.flag === null, JSON.stringify(first));
+  } finally {
+    await page.evaluate((v) => { v === null ? localStorage.removeItem("koma.workdir.prompted.v1") : localStorage.setItem("koma.workdir.prompted.v1", v); }, promptedBefore);
+  }
+
+  // ASK goes through the shared exit: a streaming reply from a CORS-less local mock arrives part by part.
+  // The user's connections and ASK settings are snapshotted and written back; the Key is session-only.
+  const kept = await page.evaluate(() => Object.fromEntries(["koma.routing.v1", "koma.ask.v1"].map((k) => [k, localStorage.getItem(k)])));
+  try {
+    // The release build exposes no component instances: settings go through the app-level services, the rest
+    // through the visible ASK UI.
+    await page.evaluate(async (base) => {
+      const p = document.body.__vue_app__._context.provides;
+      const services = p[Object.getOwnPropertySymbols(p).find((k) => k.description === "application-services")];
+      const routing = structuredClone(services.connections.configuration);
+      routing.connections["desktop-sse"] = { id: "desktop-sse", name: "桌面流式模拟", baseUrl: base, profileId: "openai-chat-v1", credentialRef: "desktop-sse-key", revision: "probe" };
+      await services.connections.save(routing);
+      await services.vault.saveSession("desktop-sse-key", "synthetic-desktop");
+      const s = services.preferences.get("koma.ask.v1", {}) ?? {};
+      await services.preferences.set("koma.ask.v1", { ...s, version: 1, autoNaming: false, connectionId: "desktop-sse", model: "sse-model", models: { ...(s.models ?? {}), "desktop-sse": ["sse-model"] } });
+    }, sseUrl);
+    // HOME hosts ASK in its own input; IMAGE shows the floating launcher.
+    await page.evaluate(() => { location.hash = "#/image"; });
+    await page.locator("#prompt").waitFor({ timeout: 10000 });
+    if (!(await page.locator("#askPrompt").isVisible())) {
+      if (await page.locator("#askLauncher").isVisible()) await page.locator("#askLauncher").click();
+      else await page.keyboard.press("Control+j");
+    }
+    await page.locator("#askPrompt").waitFor({ timeout: 10000 });
+    await page.locator("#askPrompt").fill("流式探针");
+    // Sample the answer every 50ms from the page itself while the reply streams.
+    const sampling = page.evaluate(() => new Promise((done) => {
+      const seen = [], started = Date.now();
+      let finished = 0;
+      const tick = () => {
+        const turn = [...document.querySelectorAll("#askDrawer .ask-turn")].at(-1);
+        const text = turn?.innerText ?? "";
+        if (text && seen.at(-1) !== text) seen.push(text);
+        if (text.includes("第三段")) finished ||= Date.now();
+        if ((finished && Date.now() - finished > 600) || Date.now() - started > 20000) return done(seen);
+        setTimeout(tick, 50);
+      };
+      tick();
+    }));
+    await page.locator("#askPrompt").press("Enter");
+    const seen = await sampling;
+    const partial = seen.filter((t) => t.includes("第一段") && !t.includes("第三段"));
+    const steps = new Set(partial.map((t) => (t.includes("第二段") ? 2 : 1)));
+    check("ASK 推理经 Rust 出口：只有 POST、没有 OPTIONS", sseSeen.length === 1 && sseSeen[0] === "POST /v1/chat/completions", sseSeen.join(", "));
+    check("流式回复逐段出现（至少两次中间状态）", steps.size >= 2, JSON.stringify(seen.map((t) => t.slice(-40))));
+    check("流式回复完整结束", seen.at(-1)?.includes("第一段。第二段。第三段。") ?? false, seen.at(-1)?.slice(-80));
+  } finally {
+    await page.evaluate((kept) => { for (const [k, v] of Object.entries(kept)) v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }, kept);
+  }
 
   // `<a download>` exports use the WebView default: saved into Downloads, renamed rather than overwritten.
   // Playwright takes over downloads on connect, so the default is restored and real clicks are used.
@@ -194,6 +284,7 @@ try {
   await browser?.close().catch(() => {});
   child.kill();
   upstream.close();
+  sse.close();
   secure.close();
   rmSync(certDir, { recursive: true, force: true });
   await new Promise((r) => setTimeout(r, 500));

@@ -108,7 +108,8 @@ test('H3 capacity cleanup drops old originals but keeps favorites and #h of ASK 
     await reloadAsk(f.page); await ready(f.page);
     await f.page.waitForFunction(n => drawing.snapshot().history.length === n, 3);
     await f.page.evaluate(() => drawing.patch({ historyCapacity: '30d' }));
-    await f.page.waitForFunction(async p => !(await opfsFile(p)), `${root}/${plain}.png`);
+    // An async predicate would make waitForFunction return at once; poll OPFS inside the page instead.
+    await f.page.evaluate(async p => { while (await opfsFile(p)) await new Promise(r => setTimeout(r, 20)); }, `${root}/${plain}.png`);
     assert.ok(await bytes(f.page, `${root}/${plain}.thumb.webp`), 'thumbnail and recipe stay');
     assert.ok(await bytes(f.page, `${root}/${plain}.json`));
     assert.ok(await bytes(f.page, `${root}/${favorite}.png`), 'favorite untouched');

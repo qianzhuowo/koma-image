@@ -204,12 +204,15 @@ test("[core] two tabs share task slots and import exclusions; closing a tab rele
       /其他标签/,
     );
     await b.close();
-    await a.waitForFunction(
-      async () =>
-        (await navigator.locks.query()).held.filter(
-          (l) => l.name === names.dataLock,
-        ).length === 1,
-    );
+    // waitForFunction treats an async predicate's Promise as truthy and returns at once, so poll the
+    // lock manager in the page: import may start only once this tab's shared lease is the sole holder.
+    await a.evaluate(async () => {
+      while (
+        (await navigator.locks.query()).held.filter((l) => l.name === names.dataLock)
+          .length !== 1
+      )
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    });
     const events = await a.evaluate(async () => {
       const events = [];
       app.data.register({

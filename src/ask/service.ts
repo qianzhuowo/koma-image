@@ -190,7 +190,6 @@ export function createAsk(deps: {
   home?: Home;
   editor?: Editor;
   photopea?: import('../services/photopea.ts').Photopea;
-  fetch?: typeof fetch;
   ui: Pick<Ui, "toast">;
 }) {
   const { services, router, drawing, chat } = deps;
@@ -1111,7 +1110,7 @@ export function createAsk(deps: {
       return;
     }
     try {
-      return createProvider(connections.context(connection.value!.id), deps.fetch);
+      return createProvider(connections.context(connection.value!.id), services.fetch);
     } catch (error) {
       notice.value = message(error);
       return;
@@ -1699,7 +1698,7 @@ export function createAsk(deps: {
       const request = { ...namingRequest(choice.model, job.source), parameters: modelParameters(config, choice.connectionId, choice.model) };
       if (!reasoningConnections(routing.value).some(c => c.id === choice.connectionId) || !choice.model)
         throw new Error("请先在设置 → ASK 配置命名模型或当前 ASK 模型");
-      const provider = createProvider(connections.context(choice.connectionId), deps.fetch),
+      const provider = createProvider(connections.context(choice.connectionId), services.fetch),
         codec = codecFor({ adult: adult.value, enabled: codecActive.value, words: config.words, replacements: config.replacements, wordEncoding: config.wordEncoding });
       let text = "";
       for await (const event of provider.stream(request, { signal: abort.signal, codec, observe(event) {
@@ -1737,7 +1736,7 @@ export function createAsk(deps: {
     if (disposed) throw new Error("ASK 已关闭");
     const config = settings.value, choice = connection.value;
     if (ready.value !== "ok" || !choice) throw new Error("请先在设置 → ASK 配置文本连接与模型");
-    const model = config.model, provider = createProvider(connections.context(choice.id), deps.fetch),
+    const model = config.model, provider = createProvider(connections.context(choice.id), services.fetch),
       codec = codecFor({ adult: adult.value, enabled: codecActive.value, words: config.words, replacements: config.replacements, wordEncoding: config.wordEncoding });
     const request: AskRequest = { model, tools: [], system: [job.system, ""], messages: [{ role: "user", content: [{ type: "text", text: job.text }] }],
       maxTokens: job.maxTokens, parameters: modelParameters(config, choice.id, model) };

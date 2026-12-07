@@ -130,9 +130,13 @@ test("HOME directory mount, layout selection and saved previews survive refresh"
     await page.evaluate(()=>home.store.setLayout(null));
     await page.getByRole('button',{name:'拼图',exact:true}).click();await page.waitForFunction(()=>home.snapshot().preferences.layout==='mosaic');await page.evaluate(()=>home.store.flush());await page.reload();await bind(page);
     await page.waitForFunction(()=>document.querySelector('.home-finals').dataset.layout==='mosaic');assert.equal(await page.locator('.home-print').count(),9);
-    assert.equal(await page.evaluate(()=>drawing.snapshot().history.length),0);
-    assert.equal(await page.evaluate(()=>home.snapshot().current.face.kind),'preview');
-    await page.locator('.home-continue').click();await page.waitForSelector('#prompt');assert.equal(await page.evaluate(()=>drawing.snapshot().current),null);
+    // H3: the seeded records were written to the mounted project's history/images/ and come back after the reload,
+    // so the cover is the real history record again rather than a display copy.
+    await page.waitForFunction(()=>drawing.snapshot().history.length===9&&drawing.historyPending.value===0);
+    assert.equal(await page.evaluate(()=>home.snapshot().current.face.kind),'history');
+    const cover=await page.evaluate(()=>home.snapshot().current.face.recordId);
+    await page.locator('.home-continue').click();await page.waitForSelector('#prompt');
+    assert.ok(await page.evaluate(id=>drawing.snapshot().history.some(r=>r.id===id),cover),'the cover is a restored record');
   } finally {await clean(t);}
 });
 

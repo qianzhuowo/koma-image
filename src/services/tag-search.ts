@@ -13,7 +13,7 @@ interface Options {
 interface SuggestionOptions extends Options { dataset?: "anime" | "furry" }
 export function createTagSearch(
   categories: () => number[],
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch,
 ) {
   const cache = new Map<string, TagItem[]>(),
     pageCache = new Map<string, { items: TagItem[]; hasNext: boolean }>(),

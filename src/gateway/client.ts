@@ -44,7 +44,7 @@ export interface GatewayCatalogCache {
 /** A client is bound to one connection/configuration/key revision. */
 export function createGateway(
   context: ConnectionContext,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch,
   profile: GatewayProfile = profileFor(context.connection),
   catalogCache: GatewayCatalogCache = {},
   onSuccess?: () => void,

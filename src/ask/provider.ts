@@ -59,7 +59,7 @@ async function errorBody(response: Response) {
 /** One dispatch per stream; failed responses are never retried automatically. */
 export function createProvider(
   context: ConnectionContext,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch,
   options: { idleMs?: number } = {},
 ) {
   const profile = profileFor(context.connection.profileId),

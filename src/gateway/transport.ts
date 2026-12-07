@@ -87,7 +87,7 @@ export async function readJson(
 export function createTransport(
   context: ConnectionContext,
   profile: GatewayProfile,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch,
 ) {
   type RequestOptions = {
     body?: unknown;
