@@ -32,6 +32,9 @@ async function open(hash, { ready = "#settingsPanel[open]", ask = null, standard
     if (ask) localStorage.setItem("koma.ask.v1", JSON.stringify(ask));
     sessionStorage.setItem("koma.session.keys", JSON.stringify({ "image-key": "synthetic-image", "chat-key": "synthetic-chat", "claude-key": "synthetic-claude" }));
       localStorage.setItem("koma.prefs.v1", JSON.stringify({ tagSuggest: false }));
+    // A configured returning user: the once-per-install default-folder offer (K7 H6, covered by workdir.browser.mjs)
+    // was already shown. Left unset, its 8s toast with an action sits over the ASK header and pauses while hovered.
+    localStorage.setItem("koma.workdir.prompted.v1", "true");
   }, { hosts, ask, standard });
   await context.route("**/*", async (route) => {
     const request = route.request(), url = new URL(request.url());
